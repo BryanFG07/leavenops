@@ -35,7 +35,14 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
         var supplier = new Supplier { Name = name, NameKey = key, Phone = Clean(request.Phone), Notes = Clean(request.Notes) };
         db.Suppliers.Add(supplier);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            return Conflict(new { error = "name_taken" });
+        }
 
         return Created($"/api/suppliers/{supplier.Id}", SupplierResponse.From(supplier));
     }
@@ -58,7 +65,14 @@ public class SuppliersController(AppDbContext db) : ControllerBase
         supplier.NameKey = key;
         supplier.Phone = Clean(request.Phone);
         supplier.Notes = Clean(request.Notes);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            return Conflict(new { error = "name_taken" });
+        }
 
         return SupplierResponse.From(supplier);
     }

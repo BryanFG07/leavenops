@@ -26,6 +26,9 @@ const errorMessages: Record<string, string> = {
   too_many: 'Son demasiados productos para una sola compra.',
   too_small: 'La cantidad es demasiado pequeña.',
   review_fields: 'Revisa los campos marcados.',
+  invalid_value: 'Escribe un número válido (usa punto para los decimales).',
+  too_large: 'El valor es demasiado grande.',
+  invalid_body: 'Revisa los datos capturados.',
   already_cancelled: 'Esta compra ya estaba cancelada.',
   purchase_cancelled: 'Una compra cancelada no se puede corregir.',
 }

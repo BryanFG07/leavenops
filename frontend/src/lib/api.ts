@@ -22,6 +22,14 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  return (await apiResponse<T>(path, init)).data
+}
+
+// Same as api(), also returning the HTTP status (for example 201 created vs 200 already existed).
+export async function apiResponse<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<{ status: number; data: T }> {
   const response = await fetch(path, {
     method: init.method ?? 'GET',
     credentials: 'same-origin',
@@ -40,5 +48,5 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new ApiError(response.status, data)
   }
 
-  return data as T
+  return { status: response.status, data: data as T }
 }

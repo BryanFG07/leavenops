@@ -18,7 +18,14 @@ builder.Services.AddDbContext<AppDbContext>(options => options
     .UseSnakeCaseNamingConvention());
 
 builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new DecimalStringConverter()));
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new DecimalStringConverter());
+        options.JsonSerializerOptions.Converters.Add(new NullableDecimalStringConverter());
+        options.JsonSerializerOptions.Converters.Add(new EmptyStringAsNullConverter<Guid>());
+        options.JsonSerializerOptions.Converters.Add(new EmptyStringAsNullConverter<DateOnly>());
+    })
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = InvalidJsonResponse.Create);
 builder.Services.AddLeavenOpsAuth(builder.Configuration);
 builder.Services.AddProblemDetails();
 

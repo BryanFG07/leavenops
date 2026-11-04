@@ -58,7 +58,14 @@ public class IngredientsController(AppDbContext db) : ControllerBase
             Notes = CleanNotes(request.Notes),
         };
         db.Ingredients.Add(ingredient);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            return Conflict(new { error = "name_taken" });
+        }
 
         return Created($"/api/ingredients/{ingredient.Id}", IngredientResponse.From(ingredient));
     }
@@ -90,7 +97,14 @@ public class IngredientsController(AppDbContext db) : ControllerBase
         ingredient.IsStockable = request.IsStockable ?? ingredient.IsStockable;
         ingredient.MinStock = request.MinStock;
         ingredient.Notes = CleanNotes(request.Notes);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            return Conflict(new { error = "name_taken" });
+        }
 
         return IngredientResponse.From(ingredient);
     }

@@ -4,7 +4,6 @@ using LeavenOps.Api.Shared.Time;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace LeavenOps.Api.Modules.Purchasing;
 
@@ -115,8 +114,7 @@ public class PurchasesController(AppDbContext db, PurchasePreparer preparer, Pur
             await IngredientCostUpdater.RefreshAsync(db, prepared.Lines.Select(l => l.Ingredient.Id));
             await transaction.CommitAsync();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg
-                                           && pg.ConstraintName == "ix_purchases_idempotency_key")
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation("ix_purchases_idempotency_key"))
         {
             // A concurrent request with the same key won the race; answer with its purchase.
             await transaction.RollbackAsync();

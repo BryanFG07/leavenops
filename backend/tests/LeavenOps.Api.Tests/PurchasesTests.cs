@@ -194,6 +194,77 @@ public class PurchasesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Empty_form_fields_become_field_errors()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+
+        var response = await admin.PostAsync("/api/purchases", JsonContent.Create(new
+        {
+            idempotencyKey = Guid.NewGuid(),
+            purchasedOn = "",
+            supplierId = "",
+            paymentMethod = "cash",
+            items = new[] { new { ingredientId = "", packageId = "", unitId = "", packageSize = "", packageCount = "", amount = "" } },
+        }));
+        var body = await response.Content.ReadFromJsonAsync<ValidationBody>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["required"], body!.Errors["purchasedOn"]);
+        Assert.Equal(["required"], body.Errors["supplierId"]);
+        Assert.Equal(["required"], body.Errors["items[0].ingredientId"]);
+        Assert.Equal(["required"], body.Errors["items[0].amount"]);
+        Assert.Equal(["required"], body.Errors["items[0].packageCount"]);
+    }
+
+    [Fact]
+    public async Task A_decimal_comma_is_rejected_instead_of_read_as_thousands()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var supplier = await admin.CreateSupplierAsync();
+        var flour = await admin.CreateIngredientAsync();
+
+        var response = await admin.PostAsync("/api/purchases", JsonContent.Create(new
+        {
+            idempotencyKey = Guid.NewGuid(),
+            purchasedOn = DaysAgo(1),
+            supplierId = supplier.Id,
+            paymentMethod = "cash",
+            items = new[] { new { ingredientId = flour.Id, unitId = Units.Kilogram.Id, isBulk = true, packageCount = "2,5", amount = "125" } },
+        }));
+        var body = await response.Content.ReadFromJsonAsync<ValidationBody>();
+        var list = await admin.GetFromJsonAsync<PurchaseListResponse>($"/api/purchases?supplierId={supplier.Id}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["invalid_value"], body!.Errors["items[0].packageCount"]);
+        Assert.Equal(0, list!.TotalCount);
+    }
+
+    [Fact]
+    public async Task Out_of_range_quantities_and_amounts_are_field_errors()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var supplier = await admin.CreateSupplierAsync();
+        var flour = await admin.CreateIngredientAsync();
+        var created = await admin.PostAsJsonAsync("/api/packages",
+            new PackageRequest(flour.Id, "Bolsa", null, 1m, Units.Kilogram.Id, false));
+        var package = await created.Content.ReadFromJsonAsync<PackageResponse>();
+        await admin.PatchAsJsonAsync($"/api/packages/{package!.Id}/active", new SetActiveRequest(false));
+
+        var response = await admin.PostAsJsonAsync("/api/purchases", Request(supplier.Id, DaysAgo(1),
+            Line(flour.Id, 0.0000004m, 25m, 10m),
+            Line(flour.Id, 1m, 25m, 50_000_000m),
+            Line(flour.Id, 1m, 0.5m, 10m, Units.Gram.Id),
+            new PurchaseLineRequest(flour.Id, package.Id, null, null, null, null, null, 1m, 10m)));
+        var body = await response.Content.ReadFromJsonAsync<ValidationBody>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["must_be_positive"], body!.Errors["items[0].packageCount"]);
+        Assert.Equal(["too_large"], body.Errors["items[1].amount"]);
+        Assert.Equal(["too_small"], body.Errors["items[2].packageCount"]);
+        Assert.Equal(["inactive"], body.Errors["items[3].packageId"]);
+    }
+
+    [Fact]
     public async Task Unknown_purchase_is_not_found()
     {
         var admin = await factory.LoggedInAdminAsync();

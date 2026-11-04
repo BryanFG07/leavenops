@@ -5,7 +5,7 @@ import { Button } from '../components/Button'
 import { SelectField, TextField } from '../components/Field'
 import { ApiError } from '../lib/api'
 import { businessToday } from '../lib/businessDate'
-import { formatMoney } from '../lib/format'
+import { decimalInput, formatMoney } from '../lib/format'
 import { errorMessage, fieldError, generalError } from '../lib/messages'
 import { useRecordPurchase } from './api'
 import {
@@ -57,9 +57,11 @@ export function NewPurchasePage() {
 
   const activeSuppliers = suppliers.data?.filter((s) => s.isActive || s.id === draft.supplierId) ?? []
   const supplierId = activeSuppliers.some((s) => s.id === draft.supplierId) ? draft.supplierId : ''
-  const set = (patch: Partial<PurchaseDraft>) => setDraft((d) => ({ ...d, ...patch }))
+  // Any edit gets a new idempotency key: only an identical retry may be answered with the purchase
+  // saved earlier, so a save whose response was lost never swallows later corrections.
+  const set = (patch: Partial<PurchaseDraft>) => setDraft((d) => ({ ...d, ...patch, idempotencyKey: newKey() }))
   const setLine = (index: number, line: LineDraft) =>
-    setDraft((d) => ({ ...d, lines: d.lines.map((l, i) => (i === index ? line : l)) }))
+    setDraft((d) => ({ ...d, idempotencyKey: newKey(), lines: d.lines.map((l, i) => (i === index ? line : l)) }))
   const total = linesTotal(draft.lines)
   const filledLines = draft.lines.filter((l) => l.ingredientId).length
 
@@ -73,31 +75,32 @@ export function NewPurchasePage() {
     record.mutate(
       {
         idempotencyKey: draft.idempotencyKey,
-        purchasedOn: draft.purchasedOn,
-        supplierId,
+        purchasedOn: draft.purchasedOn || null,
+        supplierId: supplierId || null,
         paymentMethod: draft.paymentMethod,
         notes: draft.notes,
         acknowledgeWarnings,
         items: draft.lines.map((l) => ({
-          ingredientId: l.ingredientId,
+          ingredientId: l.ingredientId || null,
           packageId: l.packageId,
           packageName: l.packageName,
           brand: l.brand,
-          packageSize: l.isBulk ? '1' : l.packageSize,
-          unitId: l.unitId,
+          packageSize: l.isBulk ? '1' : decimalInput(l.packageSize),
+          unitId: l.unitId || null,
           isBulk: l.isBulk,
-          packageCount: l.packageCount,
-          amount: l.amount,
+          packageCount: decimalInput(l.packageCount),
+          amount: decimalInput(l.amount),
         })),
       },
       {
-        onSuccess: async (purchase) => {
-          const toSave = draft.lines.filter((l) => l.savePackage && !l.packageId && !l.isBulk && l.ingredientId)
+        onSuccess: async ({ purchase, created }) => {
+          // Presentations are offered only for a purchase saved just now, never for a replayed one.
+          const toSave = created ? draft.lines.filter((l) => l.savePackage && !l.packageId && !l.isBulk && l.ingredientId) : []
           await Promise.allSettled(toSave.map((l) => createPackage.mutateAsync({
             ingredientId: l.ingredientId,
             name: l.packageName,
             brand: l.brand,
-            size: l.packageSize,
+            size: decimalInput(l.packageSize) ?? '',
             unitId: l.unitId,
             isBulk: false,
           })))

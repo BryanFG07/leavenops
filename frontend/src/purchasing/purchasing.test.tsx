@@ -123,6 +123,56 @@ describe('new purchase', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Revisa los campos marcados.')
   })
 
+  it('sends blanks as null, decimal commas as points, and a new key after an edit', async () => {
+    let attempts = 0
+    const calls = stubApi({
+      ...catalog,
+      'POST /api/purchases': () => {
+        attempts += 1
+        return attempts === 1
+          ? { status: 400, body: { errors: { supplierId: ['required'] } } }
+          : { status: 201, body: savedPurchase }
+      },
+      'GET /api/purchases/pur-1': () => ({ status: 200, body: savedPurchase }),
+    })
+
+    renderApp('/compras/nueva')
+    await userEvent.type(await screen.findByLabelText('Ingrediente'), 'ajon')
+    await userEvent.click(screen.getByRole('button', { name: 'Ajonjolí' }))
+    await userEvent.click(screen.getByLabelText('A granel (capturas el peso)'))
+    await userEvent.type(screen.getByLabelText('Cantidad'), '2,5')
+    await userEvent.type(screen.getByLabelText('Importe del ticket'), '125')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
+    await screen.findByText('Este campo es obligatorio.')
+    await userEvent.selectOptions(screen.getByLabelText(/^Proveedor/), 'sup-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
+    await screen.findByRole('heading', { name: /Compra C-000007/ })
+
+    const [first, second] = calls.filter((c) => c.key === 'POST /api/purchases').map((c) => JSON.parse(c.init.body as string))
+    expect(first.supplierId).toBeNull()
+    expect(first.items[0]).toMatchObject({ packageCount: '2.5', amount: '125', packageSize: '1', isBulk: true })
+    expect(second.supplierId).toBe('sup-1')
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey)
+  })
+
+  it('does not save presentations again when the API returns an earlier purchase', async () => {
+    const calls = stubApi({
+      ...catalog,
+      'POST /api/purchases': () => ({ status: 200, body: savedPurchase }),
+      'GET /api/purchases/pur-1': () => ({ status: 200, body: savedPurchase }),
+    })
+
+    renderApp('/compras/nueva')
+    await userEvent.type(await screen.findByLabelText('Ingrediente'), 'ajon')
+    await userEvent.click(screen.getByRole('button', { name: 'Ajonjolí' }))
+    await userEvent.type(screen.getByLabelText('Presentación'), 'Bolsa')
+    await userEvent.click(screen.getByLabelText('Guardar esta presentación para la próxima'))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
+    await screen.findByRole('heading', { name: /Compra C-000007/ })
+
+    expect(calls.some((c) => c.key === 'POST /api/packages')).toBe(false)
+  })
+
   it('offers to resume an unfinished purchase', async () => {
     stubApi(catalog)
     localStorage.setItem('leavenops.purchaseDraft.v1', JSON.stringify({

@@ -202,7 +202,9 @@ Todas requieren sesión de **administrador**.
 | `PATCH /api/purchases/{id}` | Corrige forma de pago y notas |
 | `POST /api/purchases/{id}/cancel` | Cancela con motivo |
 
-**Flujo de guardado:** la pantalla llama a `preview` mientras capturas. Si hay advertencias, las muestra y tú confirmas. Al guardar, el backend **vuelve a calcular todo**; nunca confía en los números que manda el navegador.
+**Flujo de guardado:** mientras capturas, la pantalla calcula al instante los kg y el costo por kg solo para mostrarlos (sin gastar datos móviles). Al guardar, el backend **vuelve a calcular todo**; nunca confía en los números que manda el navegador. Si hay advertencias, responde "falta confirmar" con la lista; la pantalla las muestra y, si confirmas, reenvía la misma compra con la confirmación. `preview` hace lo mismo sin guardar y queda disponible para otras pantallas.
+
+Los números usan punto decimal. La pantalla convierte "2,5" en "2.5"; la API rechaza la coma en lugar de leerla como miles.
 
 **Código del backend** (módulos que ya vimos):
 ```

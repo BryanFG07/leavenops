@@ -13,6 +13,12 @@ public class PurchasePreparer(AppDbContext db, BusinessClock clock)
 {
     public const int MaxItems = 100;
     public const string BulkPackageName = "A granel";
+    public const decimal MaxAmount = 1_000_000m;
+    public const decimal MaxQuantity = 100_000m;
+    public const decimal MinBaseQuantity = 0.001m;
+
+    private static decimal RoundQuantity(decimal value) =>
+        Math.Round(value, PurchaseCalculator.QuantityDecimals, MidpointRounding.AwayFromZero);
 
     public record PreparedLine(
         int LineNumber,
@@ -107,6 +113,7 @@ public class PurchasePreparer(AppDbContext db, BusinessClock clock)
         {
             if (!packages.TryGetValue(item.PackageId.Value, out package)) Fail("packageId", "not_found");
             else if (ingredient is not null && package.IngredientId != ingredient.Id) Fail("packageId", "package_mismatch");
+            else if (!package.IsActive) Fail("packageId", "inactive");
         }
 
         var isBulk = item.IsBulk ?? package?.IsBulk ?? false;
@@ -125,26 +132,40 @@ public class PurchasePreparer(AppDbContext db, BusinessClock clock)
         else if (!units.TryGetValue(unitId.Value, out unit)) Fail("unitId", "not_found");
         else if (ingredient is not null && !UnitConverter.AreCompatible(unit, ingredient.BaseUnit)) Fail("unitId", "incompatible_unit");
 
+        // Quantities are stored with 6 decimals, so they are rounded before any check or math.
+        size = size is null ? null : RoundQuantity(size.Value);
+        var count = item.PackageCount is null ? (decimal?)null : RoundQuantity(item.PackageCount.Value);
+
         if (size is null) Fail("packageSize", "required");
         else if (size <= 0) Fail("packageSize", "must_be_positive");
+        else if (size > MaxQuantity) Fail("packageSize", "too_large");
 
-        if (item.PackageCount is null) Fail("packageCount", "required");
-        else if (item.PackageCount <= 0) Fail("packageCount", "must_be_positive");
+        if (count is null) Fail("packageCount", "required");
+        else if (count <= 0) Fail("packageCount", "must_be_positive");
+        else if (count > MaxQuantity) Fail("packageCount", "too_large");
 
         if (item.Amount is null) Fail("amount", "required");
         else if (item.Amount <= 0) Fail("amount", "must_be_positive");
+        else if (item.Amount > MaxAmount) Fail("amount", "too_large");
 
         if (!valid) return null;
 
+        // Below 1 g / 1 ml / 0.001 pieces the unit cost would overflow and is surely a typo.
         var factor = UnitConverter.FactorTo(unit!, ingredient!.BaseUnit);
-        if (item.PackageCount!.Value * size!.Value * factor < 0.000001m)
+        var baseQuantity = count!.Value * size!.Value * factor;
+        if (baseQuantity < MinBaseQuantity)
         {
             Fail("packageCount", "too_small");
             return null;
         }
+        if (baseQuantity > MaxQuantity)
+        {
+            Fail("packageCount", "too_large");
+            return null;
+        }
 
-        var calculation = PurchaseCalculator.CalculateLine(item.PackageCount.Value, size.Value, factor, item.Amount!.Value);
+        var calculation = PurchaseCalculator.CalculateLine(count.Value, size.Value, factor, item.Amount!.Value);
         return new PreparedLine(index + 1, ingredient, package?.Id, brand.Length == 0 ? null : brand, name, size.Value, unit!, isBulk,
-            item.PackageCount.Value, calculation);
+            count.Value, calculation);
     }
 }

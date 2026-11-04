@@ -74,7 +74,7 @@ export interface PackageInput {
   ingredientId: string
   name: string
   brand: string
-  size: string
+  size: string | null
   unitId: string
   isBulk: boolean
 }

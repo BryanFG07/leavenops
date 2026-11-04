@@ -4,8 +4,21 @@ const quantity = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 })
 const longDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 export function toNumber(value: string | number | null | undefined): number {
-  if (value === null || value === undefined || value === '') return Number.NaN
-  return typeof value === 'number' ? value : Number(value)
+  if (value === null || value === undefined) return Number.NaN
+  if (typeof value === 'number') return value
+  const text = normalizeDecimal(value)
+  return text === '' ? Number.NaN : Number(text)
+}
+
+// What the user types in a number field, ready for the API: "2,5" -> "2.5", "" -> null.
+// The API only accepts "." as the decimal separator.
+export function decimalInput(value: string): string | null {
+  const text = normalizeDecimal(value)
+  return text === '' ? null : text
+}
+
+function normalizeDecimal(value: string): string {
+  return value.trim().replace(',', '.')
 }
 
 export function formatMoney(value: string | number | null | undefined): string {

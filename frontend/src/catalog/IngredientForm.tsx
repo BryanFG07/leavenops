@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
 import { SelectField, TextField } from '../components/Field'
-import { unitLabel } from '../lib/format'
+import { decimalInput, unitLabel } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { useSaveIngredient, useUnits } from './api'
 import { categories, categoryLabels, type Ingredient } from './types'
@@ -22,7 +22,7 @@ export function IngredientForm({ ingredient, onDone }: { ingredient?: Ingredient
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
     save.mutate(
-      { id: ingredient?.id, ...form, baseUnitId, minStock: form.minStock.trim() === '' ? null : form.minStock.trim() },
+      { id: ingredient?.id, ...form, baseUnitId, minStock: decimalInput(form.minStock) },
       { onSuccess: onDone },
     )
   }

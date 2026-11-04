@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, apiResponse } from '../lib/api'
 import type { PaymentMethod, Purchase, PurchaseList } from './types'
 
 export interface PurchaseFilters {
@@ -35,22 +35,23 @@ export function usePurchase(id: string) {
   return useQuery({ queryKey: purchaseKeys.detail(id), queryFn: () => api<Purchase>(`/api/purchases/${id}`) })
 }
 
+// Empty fields travel as null, never "", so the API answers with "required" on the right field.
 export interface PurchaseLineInput {
-  ingredientId: string
+  ingredientId: string | null
   packageId: string | null
   packageName: string
   brand: string
-  packageSize: string
-  unitId: string
+  packageSize: string | null
+  unitId: string | null
   isBulk: boolean
-  packageCount: string
-  amount: string
+  packageCount: string | null
+  amount: string | null
 }
 
 export interface RecordPurchaseInput {
   idempotencyKey: string
-  purchasedOn: string
-  supplierId: string
+  purchasedOn: string | null
+  supplierId: string | null
   paymentMethod: PaymentMethod
   notes: string
   items: PurchaseLineInput[]
@@ -107,7 +108,11 @@ export function usePriceHistory(ingredientId: string) {
 export function useRecordPurchase() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: RecordPurchaseInput) => api<Purchase>('/api/purchases', { method: 'POST', body }),
+    // created is false when the API answered with a purchase saved earlier under the same key.
+    mutationFn: async (body: RecordPurchaseInput) => {
+      const { status, data } = await apiResponse<Purchase>('/api/purchases', { method: 'POST', body })
+      return { purchase: data, created: status === 201 }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: purchaseKeys.all })
       queryClient.invalidateQueries({ queryKey: ['ingredients'] })
