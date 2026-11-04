@@ -10,7 +10,8 @@ namespace LeavenOps.Api.Modules.Purchasing;
 [ApiController]
 [Route("api/purchases")]
 [Authorize(Policy = AuthPolicies.AdminOnly)]
-public class PurchasesController(AppDbContext db, PurchasePreparer preparer, PurchaseWarnings warningFinder, BusinessClock clock)
+public class PurchasesController(
+    AppDbContext db, PurchasePreparer preparer, PurchaseWarnings warningFinder, IPurchaseInventory inventory, BusinessClock clock)
     : ControllerBase
 {
     public const int DefaultPageSize = 20;
@@ -112,6 +113,7 @@ public class PurchasesController(AppDbContext db, PurchasePreparer preparer, Pur
             db.Purchases.Add(purchase);
             await db.SaveChangesAsync();
             await IngredientCostUpdater.RefreshAsync(db, prepared.Lines.Select(l => l.Ingredient.Id));
+            await inventory.OnConfirmedAsync(purchase);
             await transaction.CommitAsync();
         }
         catch (DbUpdateException ex) when (ex.IsUniqueViolation("ix_purchases_idempotency_key"))
@@ -188,6 +190,7 @@ public class PurchasesController(AppDbContext db, PurchasePreparer preparer, Pur
         purchase.CancelReason = reason;
         await db.SaveChangesAsync();
         await IngredientCostUpdater.RefreshAsync(db, purchase.Items.Select(i => i.IngredientId));
+        await inventory.OnCancelledAsync(purchase, purchase.CancelledById.Value, reason);
         await transaction.CommitAsync();
 
         db.ChangeTracker.Clear();

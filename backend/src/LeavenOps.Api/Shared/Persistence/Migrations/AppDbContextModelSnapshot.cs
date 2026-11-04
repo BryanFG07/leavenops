@@ -83,6 +83,11 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("AverageCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("average_cost");
+
                     b.Property<Guid>("BaseUnitId")
                         .HasColumnType("uuid")
                         .HasColumnName("base_unit_id");
@@ -96,6 +101,11 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<decimal>("CurrentStock")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("current_stock");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
@@ -353,6 +363,205 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.InventoryMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<Guid>("IngredientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ingredient_id");
+
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("occurred_on");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("ReversesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reverses_id");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source_type");
+
+                    b.Property<decimal>("TotalCost")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("total_cost");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inventory_movements");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_inventory_movements_created_by_id");
+
+                    b.HasIndex("ReversesId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_inventory_movements_reverses_id")
+                        .HasFilter("reverses_id IS NOT NULL");
+
+                    b.HasIndex("IngredientId", "CreatedAt")
+                        .HasDatabaseName("ix_inventory_movements_ingredient_id_created_at");
+
+                    b.HasIndex("SourceType", "SourceId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("ix_inventory_movements_source_type_source_id_type")
+                        .HasFilter("source_id IS NOT NULL");
+
+                    b.ToTable("inventory_movements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_movements_quantity", "quantity <> 0");
+
+                            t.HasCheckConstraint("ck_inventory_movements_reversal", "(type = 'reversal') = (reverses_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_inventory_movements_source", "source_type IN ('purchase_item', 'stock_count_item', 'manual')");
+
+                            t.HasCheckConstraint("ck_inventory_movements_type", "type IN ('opening', 'purchase', 'count_consumption', 'count_surplus', 'waste', 'adjustment', 'reversal')");
+
+                            t.HasCheckConstraint("ck_inventory_movements_unit_cost", "unit_cost >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("CountedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("counted_on");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_counts");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_stock_counts_created_by_id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_counts_idempotency_key");
+
+                    b.HasIndex("Type")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_counts_single_opening")
+                        .HasFilter("type = 'opening'");
+
+                    b.ToTable("stock_counts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_counts_type", "type IN ('opening', 'periodic')");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCountItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CountedQuantity")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("counted_quantity");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("difference");
+
+                    b.Property<decimal>("ExpectedQuantity")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("expected_quantity");
+
+                    b.Property<Guid>("IngredientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ingredient_id");
+
+                    b.Property<Guid>("StockCountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stock_count_id");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_count_items");
+
+                    b.HasIndex("IngredientId")
+                        .HasDatabaseName("ix_stock_count_items_ingredient_id");
+
+                    b.HasIndex("StockCountId", "IngredientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_count_items_stock_count_id_ingredient_id");
+
+                    b.ToTable("stock_count_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_count_items_counted", "counted_quantity >= 0");
+                        });
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
                 {
                     b.Property<Guid>("Id")
@@ -592,6 +801,64 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Unit");
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.InventoryMovement", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movements_users_created_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movements_ingredients_ingredient_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Inventory.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("ReversesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inventory_movements_inventory_movements_reverses_id");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Ingredient");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCount", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_counts_users_created_by_id");
+
+                    b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCountItem", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_count_items_ingredients_ingredient_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Inventory.StockCount", null)
+                        .WithMany("Items")
+                        .HasForeignKey("StockCountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_count_items_stock_counts_stock_count_id");
+
+                    b.Navigation("Ingredient");
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
                 {
                     b.HasOne("LeavenOps.Api.Modules.Auth.User", "CancelledBy")
@@ -655,6 +922,11 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Purchase");
 
                     b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCount", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>

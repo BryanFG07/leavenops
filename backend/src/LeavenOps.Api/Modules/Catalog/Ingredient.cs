@@ -22,6 +22,10 @@ public class Ingredient : IHasTimestamps
     public decimal? LastUnitCost { get; set; }
     public DateOnly? LastPurchasedOn { get; set; }
 
+    // Derived from inventory movements (E2) and updated in the same transaction as each movement.
+    public decimal CurrentStock { get; set; }
+    public decimal? AverageCost { get; set; }
+
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
@@ -58,6 +62,8 @@ public class IngredientConfiguration : IEntityTypeConfiguration<Ingredient>
         builder.Property(i => i.Category).HasMaxLength(20);
         builder.Property(i => i.MinStock).HasPrecision(16, 6);
         builder.Property(i => i.LastUnitCost).HasPrecision(18, 6);
+        builder.Property(i => i.CurrentStock).HasPrecision(16, 6);
+        builder.Property(i => i.AverageCost).HasPrecision(18, 6);
         builder.Property(i => i.Notes).HasMaxLength(Ingredient.NotesMaxLength);
         builder.HasIndex(i => i.NameKey).IsUnique();
         builder.HasOne(i => i.BaseUnit).WithMany().HasForeignKey(i => i.BaseUnitId).OnDelete(DeleteBehavior.Restrict);
