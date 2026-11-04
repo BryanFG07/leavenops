@@ -1,3 +1,5 @@
+import { ApiError } from './api'
+
 // Spanish copy for error codes returned by the API.
 const errorMessages: Record<string, string> = {
   invalid_credentials: 'Correo o contraseña incorrectos.',
@@ -7,10 +9,37 @@ const errorMessages: Record<string, string> = {
   too_short: 'Debe tener al menos 8 caracteres.',
   invalid_email: 'Escribe un correo válido.',
   invalid_role: 'Elige un rol.',
+  name_taken: 'Ya existe un registro con ese nombre.',
+  invalid_category: 'Elige una categoría.',
+  invalid_base_unit: 'Elige kg, L o pieza.',
+  base_unit_locked: 'No se puede cambiar la unidad: ya tiene presentaciones o compras.',
+  must_be_positive: 'Debe ser mayor que cero.',
+  must_not_be_negative: 'No puede ser negativo.',
+  incompatible_unit: 'Esa unidad no corresponde al ingrediente.',
+  not_found: 'No existe.',
+  inactive: 'Está desactivado.',
+  invalid_number: 'Escribe un número válido.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {
   return (code && errorMessages[code]) || fallback
+}
+
+// First field error of an API validation response, already in Spanish.
+export function fieldError(error: unknown, field: string): string | undefined {
+  if (!(error instanceof ApiError)) return undefined
+  const code = error.fieldErrors[field]?.[0]
+  return code ? errorMessage(code) : undefined
+}
+
+// Error code of a non-validation API failure (409, 404…), already in Spanish.
+export function generalError(error: unknown): string | undefined {
+  if (!error) return undefined
+  if (error instanceof ApiError) {
+    if (error.code) return errorMessage(error.code)
+    if (Object.keys(error.fieldErrors).length > 0) return undefined
+  }
+  return errorMessage(undefined)
 }
 
 export const roleLabels: Record<string, string> = {

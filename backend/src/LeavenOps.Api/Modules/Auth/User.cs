@@ -1,6 +1,8 @@
+using LeavenOps.Api.Shared.Persistence;
+
 namespace LeavenOps.Api.Modules.Auth;
 
-public class User
+public class User : IHasTimestamps
 {
     public const int MinPasswordLength = 8;
 

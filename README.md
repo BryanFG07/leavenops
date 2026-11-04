@@ -61,6 +61,13 @@ npm run dev
 
 Development admin: `admin@leavenops.local` / `CambiaEsta123!` (change it in `appsettings.Development.json`).
 
+## Initial catalog (optional)
+
+On startup the API can load ingredients and suppliers from a JSON file set in `Seed:CatalogFile`
+(only while both tables are empty; no purchases are created). See
+[`docs/seed-catalog.example.json`](docs/seed-catalog.example.json) for the format. Real business
+data stays out of version control: in development the file is read from `docs/private/seed/catalog.json`.
+
 ## Tests
 
 ```bash

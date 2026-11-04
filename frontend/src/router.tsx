@@ -1,5 +1,8 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Outlet } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
+import { IngredientDetailPage } from './catalog/IngredientDetailPage'
+import { IngredientsPage } from './catalog/IngredientsPage'
+import { SuppliersPage } from './catalog/SuppliersPage'
 import { AppLayout } from './layouts/AppLayout'
 import { ComingSoonPage } from './pages/ComingSoonPage'
 import { HomePage } from './pages/HomePage'
@@ -17,7 +20,16 @@ export const routes = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'ventas', element: <ComingSoonPage title="Ventas" /> },
-      { path: 'compras', element: <RequireAuth role="admin"><ComingSoonPage title="Compras" /></RequireAuth> },
+      {
+        path: 'compras',
+        element: <RequireAuth role="admin"><Outlet /></RequireAuth>,
+        children: [
+          { index: true, element: <ComingSoonPage title="Compras" /> },
+          { path: 'ingredientes', element: <IngredientsPage /> },
+          { path: 'ingredientes/:id', element: <IngredientDetailPage /> },
+          { path: 'proveedores', element: <SuppliersPage /> },
+        ],
+      },
       { path: 'inventario', element: <RequireAuth role="admin"><ComingSoonPage title="Inventario" /></RequireAuth> },
       { path: 'gastos', element: <RequireAuth role="admin"><ComingSoonPage title="Gastos" /></RequireAuth> },
       { path: 'reportes', element: <RequireAuth role="admin"><ComingSoonPage title="Reportes" /></RequireAuth> },

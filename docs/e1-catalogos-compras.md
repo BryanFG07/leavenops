@@ -1,6 +1,6 @@
 # E1 · Catálogos y compras
 
-Fecha: 2026-10-25 · Estado: **diseño para aprobación** (no hay código de E1 todavía)
+Fecha: 2026-10-25 · Estado: **aprobado** (2026-11-04)
 
 ---
 
@@ -99,14 +99,13 @@ No hace falta darlas de alta antes: **al registrar una compra con una presentaci
 | number | int, único, secuencial | Se muestra como `C-000001`. No se usa en URLs. |
 | purchased_on | date | Fecha del ticket, hora de Monterrey. |
 | supplier_id | uuid → suppliers | |
-| payment_method | text | `cash`, `transfer`, `card`, `credit` (a crédito con el proveedor) |
-| payment_status | text | `paid`, `pending`, `partial` |
-| amount_paid | numeric(12,2) | Igual al total si está pagada; 0 si está pendiente. |
+| payment_method | text | `cash`, `transfer`, `card`. Siempre de contado (P3): no hay estado de pago. |
 | total | numeric(12,2) | **Lo calcula el backend**: suma de los renglones. |
 | status | text | `confirmed` o `cancelled` |
 | cancelled_at, cancelled_by, cancel_reason | | Solo si se cancela. |
 | notes | text, opcional | |
 | created_by | uuid → users | |
+| idempotency_key | uuid, único | Evita guardar dos veces el mismo ticket por doble envío. |
 
 ### `purchase_items` (renglones)
 
@@ -130,8 +129,7 @@ No hace falta darlas de alta antes: **al registrar una compra con una presentaci
 
 **Restricciones en la base de datos** (la última barrera, aunque falle el código):
 - `package_count > 0`, `package_size > 0`, `amount >= 0`
-- `payment_status` y `status` solo aceptan sus valores válidos.
-- `amount_paid` entre 0 y `total`.
+- `payment_method` y `status` solo aceptan sus valores válidos.
 
 ---
 
@@ -164,7 +162,7 @@ Cifras ficticias, solo para ilustrar el cálculo:
 | Unidad compatible con la base del ingrediente (no se puede comprar harina en litros) | Error |
 | Cantidades e importes positivos | Error |
 | Fecha no futura y no anterior a un año | Error |
-| `amount_paid` coherente con `payment_status` | Error |
+| Forma de pago válida (efectivo, transferencia o tarjeta) | Error |
 | **Costo por unidad 30% más alto o más bajo que la compra anterior** del mismo ingrediente | **Advertencia** ("¿seguro? La última vez costó $16.00/kg"). Puedes confirmar igual. Atrapa errores de dedo, como 25 en lugar de 250. |
 | Mismo proveedor, misma fecha y mismo total que otra compra | **Advertencia** de posible duplicado |
 
@@ -173,7 +171,7 @@ Cifras ficticias, solo para ilustrar el cálculo:
 - **No se edita una compra guardada.** Se **cancela** con un motivo y se captura de nuevo.
 - La compra cancelada sigue visible (tachada) en la lista y en la bitácora.
 - Al cancelar, el último costo del ingrediente se recalcula desde las compras que siguen vigentes.
-- **Excepción práctica:** el estado de pago y las notas sí se pueden cambiar, porque no afectan cantidades ni costos. Por ejemplo, una compra pendiente que después pagas.
+- **Excepción práctica:** la forma de pago y las notas sí se pueden corregir, porque no afectan cantidades ni costos.
 
 ### 5.4 Último costo e historial
 
@@ -201,7 +199,7 @@ Todas requieren sesión de **administrador**.
 | `GET /api/purchases/{id}` | Detalle con renglones |
 | `POST /api/purchases/preview` | Calcula renglones, total y **advertencias** sin guardar |
 | `POST /api/purchases` | Guarda (con clave de idempotencia contra doble envío) |
-| `PATCH /api/purchases/{id}/payment` | Cambia estado de pago y notas |
+| `PATCH /api/purchases/{id}` | Corrige forma de pago y notas |
 | `POST /api/purchases/{id}/cancel` | Cancela con motivo |
 
 **Flujo de guardado:** la pantalla llama a `preview` mientras capturas. Si hay advertencias, las muestra y tú confirmas. Al guardar, el backend **vuelve a calcular todo**; nunca confía en los números que manda el navegador.
@@ -225,13 +223,13 @@ Shared/               UnitConverter, BusinessClock (fecha de hoy en Monterrey)
 Diseñadas primero para celular. Menú: **Compras** (con pestañas Compras · Ingredientes · Proveedores).
 
 **7.1 Compras (lista)**
-- Tarjetas por compra: folio, fecha, proveedor, total y una etiqueta de estado de pago (Pagada / Pendiente / Parcial). Las canceladas aparecen tachadas.
+- Tarjetas por compra: folio, fecha, proveedor, total y forma de pago. Las canceladas aparecen tachadas.
 - Filtros: rango de fechas (por defecto, este mes), proveedor e ingrediente.
 - Total del periodo filtrado arriba.
 - Botón grande **"+ Nueva compra"**.
 
 **7.2 Nueva compra**: pensada para capturar un ticket en menos de un minuto
-1. **Encabezado:** fecha (hoy por defecto), proveedor (el último usado preseleccionado), forma y estado de pago.
+1. **Encabezado:** fecha (hoy por defecto), proveedor (el último usado preseleccionado) y forma de pago.
 2. **Renglones:** "+ Agregar producto"
    - Buscas el ingrediente escribiendo ("har…" → Harina de trigo).
    - Aparecen sus presentaciones guardadas como botones ("Costal 25 kg Selecta"). Tocas una y se llenan tamaño, unidad y marca.
@@ -245,7 +243,7 @@ Si cierras la pantalla a medias, el borrador se guarda en el teléfono y te lo o
 
 **7.3 Detalle de compra**
 - Encabezado, renglones con costo por unidad y totales.
-- Acciones: "Marcar como pagada" y "Cancelar compra" (pide motivo y confirmación).
+- Acciones: "Corregir forma de pago o notas" y "Cancelar compra" (pide motivo y confirmación).
 
 **7.4 Ingredientes**
 - Lista con búsqueda: nombre, categoría, último costo por unidad y fecha de la última compra.
@@ -290,7 +288,7 @@ Así no hay que recapturar nada ni corregir existencias a mano.
 - Doble envío con la misma clave de idempotencia → una sola compra.
 - Advertencia de precio ±30% y de posible duplicado.
 - Cancelar → la compra queda cancelada, no se borra; el último costo se recalcula.
-- Una compra cancelada no se puede volver a cancelar ni cambiar su pago.
+- Una compra cancelada no se puede volver a cancelar ni corregir.
 - No se puede cambiar la unidad base de un ingrediente con compras.
 - El cajero recibe 403 en todos los endpoints de E1.
 - Nombres duplicados ("harina de trigo" y "Harina de Trigo") → rechazados.
@@ -302,18 +300,18 @@ Así no hay que recapturar nada ni corregir existencias a mano.
 
 ---
 
-## 11. Preguntas antes de programar
+## 11. Respuestas (2026-11-04)
 
-| # | Pregunta | Mi recomendación |
+| # | Pregunta | Respuesta |
 |---|---|---|
-| P1 | ¿Cargo los ingredientes y proveedores de tu Excel como catálogo inicial, sin compras? | **Sí**: ahorra tiempo y no mete datos dudosos. |
-| P2 | ¿Las categorías de ingrediente te sirven: ingrediente, relleno, decoración, empaque, cafetería, otro? | Sí; se pueden cambiar después. |
-| P3 | ¿Compras a crédito con algún proveedor (pagar después)? | Si no, quito la opción `credit` y queda más simple. |
-| P4 | ¿Umbral de advertencia de precio del 30%? | 30% está bien para empezar. |
+| P1 | ¿Cargo los ingredientes y proveedores de tu Excel como catálogo inicial, sin compras? | **Sí.** Los nombres reales viven en un archivo privado (no versionado) que se carga al iniciar si el catálogo está vacío. |
+| P2 | ¿Las categorías de ingrediente te sirven: ingrediente, relleno, decoración, empaque, cafetería, otro? | **Sí.** |
+| P3 | ¿Compras a crédito con algún proveedor (pagar después)? | **No, siempre de contado.** Se quita `credit` y también el estado de pago: toda compra queda pagada al registrarse. |
+| P4 | ¿Umbral de advertencia de precio del 30%? | **Sí, 30%.** |
 
 ## 12. Estimación
 
 E1 completo (backend, pantallas y pruebas) en **2 o 3 entregas** que puedes revisar por separado:
 1. Catálogos: unidades, ingredientes, proveedores y presentaciones.
 2. Registro, lista y detalle de compras.
-3. Cancelación, pagos, historial de precios y advertencias.
+3. Cancelación, corrección de forma de pago y notas, historial de precios y advertencias.

@@ -1,4 +1,5 @@
 using LeavenOps.Api.Modules.Auth;
+using LeavenOps.Api.Modules.Catalog;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeavenOps.Api.Shared.Persistence;
@@ -6,6 +7,10 @@ namespace LeavenOps.Api.Shared.Persistence;
 public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider clock) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<Unit> Units => Set<Unit>();
+    public DbSet<Ingredient> Ingredients => Set<Ingredient>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<Package> Packages => Set<Package>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,7 +32,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     private void StampTimestamps()
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        foreach (var entry in ChangeTracker.Entries<User>())
+        foreach (var entry in ChangeTracker.Entries<IHasTimestamps>())
         {
             if (entry.State == EntityState.Added)
             {

@@ -1,17 +1,21 @@
 using LeavenOps.Api.Modules.Auth;
+using LeavenOps.Api.Modules.Catalog;
 using LeavenOps.Api.Shared.Http;
 using LeavenOps.Api.Shared.Persistence;
+using LeavenOps.Api.Shared.Time;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<BusinessClock>();
 builder.Services.AddDbContext<AppDbContext>(options => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
     .UseSnakeCaseNamingConvention());
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new DecimalStringConverter()));
 builder.Services.AddLeavenOpsAuth(builder.Configuration);
 builder.Services.AddProblemDetails();
 
@@ -32,6 +36,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 await AdminSeeder.SeedAsync(app.Services, app.Configuration, app.Logger);
+await CatalogSeeder.SeedAsync(app.Services, app.Configuration, app.Environment, app.Logger);
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
