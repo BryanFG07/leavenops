@@ -41,6 +41,8 @@ const errorMessages: Record<string, string> = {
   not_reversible: 'Este movimiento no se puede revertir aquí.',
   count_needs_items: 'Captura al menos un ingrediente.',
   invalid_type: 'Elige el tipo.',
+  must_be_today: 'Los conteos periódicos se registran con la fecha de hoy.',
+  has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {

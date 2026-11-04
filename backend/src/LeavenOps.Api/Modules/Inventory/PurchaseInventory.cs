@@ -10,6 +10,7 @@ public class PurchaseInventory(AppDbContext db, InventoryLedger ledger) : IPurch
 {
     public async Task OnConfirmedAsync(Purchase purchase)
     {
+        await ledger.LockOpeningAsync();
         var opening = await ledger.OpeningDateAsync();
         if (opening is null || purchase.PurchasedOn <= opening) return;
 
@@ -20,6 +21,7 @@ public class PurchaseInventory(AppDbContext db, InventoryLedger ledger) : IPurch
 
     public async Task OnCancelledAsync(Purchase purchase, Guid userId, string reason)
     {
+        await ledger.LockOpeningAsync();
         var itemIds = purchase.Items.Select(i => i.Id).ToList();
         var entries = await db.InventoryMovements
             .Where(m => m.SourceType == MovementSource.PurchaseItem && m.Type == MovementType.Purchase && m.SourceId != null

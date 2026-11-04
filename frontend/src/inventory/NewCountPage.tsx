@@ -75,7 +75,7 @@ export function NewCountPage() {
       {
         idempotencyKey: draft.idempotencyKey,
         type: isOpening ? 'opening' : 'periodic',
-        countedOn: draft.countedOn || null,
+        countedOn: isOpening ? draft.countedOn || null : businessToday(),
         notes: draft.notes,
         items: captured.map((i) => ({ ingredientId: i.ingredientId, countedQuantity: decimalInput(draft.quantities[i.ingredientId]) })),
       },
@@ -105,8 +105,9 @@ export function NewCountPage() {
       </p>
 
       <section className="mt-4 grid gap-3 rounded-2xl border border-cream-200 bg-white p-4 sm:grid-cols-2">
-        <TextField id="count-date" label="Fecha del conteo" type="date" value={draft.countedOn}
-          error={fieldError(record.error, 'countedOn')} onChange={(e) => set({ countedOn: e.target.value })} />
+        {/* Periodic counts compare against the stock right now, so they are always dated today. */}
+        <TextField id="count-date" label="Fecha del conteo" type="date" value={isOpening ? draft.countedOn : businessToday()}
+          disabled={!isOpening} error={fieldError(record.error, 'countedOn')} onChange={(e) => set({ countedOn: e.target.value })} />
         <TextField id="count-notes" label="Notas (opcional)" value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
       </section>
 

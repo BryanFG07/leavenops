@@ -62,20 +62,27 @@ public class StockCounter(AppDbContext db, InventoryLedger ledger, PurchaseInven
             return new Saved(await db.StockCounts.SingleAsync(c => c.IdempotencyKey == request.IdempotencyKey));
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await ledger.LockOpeningAsync();
+
         var opening = await ledger.OpeningDateAsync();
         var isOpening = request.Type == StockCountType.Opening;
         if (isOpening && opening is not null) return new Rejected("opening_exists");
         if (!isOpening && opening is null) return new Rejected("opening_required");
-        if (!isOpening && request.CountedOn < opening)
+        // Periodic counts are compared with the stock right now, so they are dated today: a backdated
+        // count would book later purchases as consumption.
+        if (!isOpening && request.CountedOn != today)
         {
-            errors.AddModelError("countedOn", "before_opening");
+            errors.AddModelError("countedOn", "must_be_today");
             return new Invalid();
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
             var ingredients = await ledger.LockAsync(counted.Select(c => c.IngredientId));
+            var openingCosts = isOpening
+                ? await CostsOnOrBeforeAsync(request.CountedOn!.Value, ingredients.Keys)
+                : new Dictionary<Guid, decimal?>();
             var count = new StockCount
             {
                 Type = request.Type!,
@@ -98,11 +105,15 @@ public class StockCounter(AppDbContext db, InventoryLedger ledger, PurchaseInven
                     ExpectedQuantity = expected,
                     CountedQuantity = quantity,
                     Difference = difference,
-                    UnitCost = (isOpening ? ingredient.LastUnitCost : ingredient.AverageCost) ?? 0m,
+                    UnitCost = (isOpening ? openingCosts.GetValueOrDefault(ingredientId) : ingredient.AverageCost) ?? 0m,
                 };
                 count.Items.Add(item);
 
-                if (difference != 0) RecordDifference(ingredient, item, isOpening, count.CountedOn, userId);
+                if (difference != 0)
+                {
+                    RecordDifference(ingredient, item, isOpening ? openingCosts.GetValueOrDefault(ingredientId) : null,
+                        isOpening, count.CountedOn, userId);
+                }
             }
 
             db.StockCounts.Add(count);
@@ -128,13 +139,28 @@ public class StockCounter(AppDbContext db, InventoryLedger ledger, PurchaseInven
         }
     }
 
-    private void RecordDifference(Ingredient ingredient, StockCountItem item, bool isOpening, DateOnly countedOn, Guid userId)
+    private void RecordDifference(Ingredient ingredient, StockCountItem item, decimal? openingCost, bool isOpening,
+        DateOnly countedOn, Guid userId)
     {
         var (type, cost) = isOpening
-            ? (MovementType.Opening, ingredient.LastUnitCost)
+            ? (MovementType.Opening, openingCost)
             : (item.Difference < 0 ? MovementType.CountConsumption : MovementType.CountSurplus, (decimal?)null);
         ledger.Record(ingredient, new InventoryLedger.Entry(type, item.Difference, cost, countedOn,
             MovementSource.StockCountItem, item.Id, userId));
+    }
+
+    // Opening cost: the latest confirmed purchase cost dated on or before the count, never a later one.
+    private async Task<Dictionary<Guid, decimal?>> CostsOnOrBeforeAsync(DateOnly countedOn, IEnumerable<Guid> ingredientIds)
+    {
+        var ids = ingredientIds.ToList();
+        var lines = await db.PurchaseItems.AsNoTracking()
+            .Where(i => ids.Contains(i.IngredientId) && i.Purchase.Status == PurchaseStatus.Confirmed
+                        && i.Purchase.PurchasedOn <= countedOn)
+            .Select(i => new { i.IngredientId, i.UnitCost, i.Purchase.PurchasedOn, i.Purchase.Number, i.LineNumber })
+            .ToListAsync();
+        return lines.GroupBy(l => l.IngredientId).ToDictionary(g => g.Key,
+            g => (decimal?)g.OrderByDescending(l => l.PurchasedOn).ThenByDescending(l => l.Number)
+                .ThenByDescending(l => l.LineNumber).First().UnitCost);
     }
 
     // Purchases captured before the opening count but dated after it.

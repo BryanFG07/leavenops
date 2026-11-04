@@ -109,10 +109,11 @@ public class InventoryTests(ApiFactory factory)
         var flourMovements = await MovementsAsync(admin, s.Flour.Id);
         var sugarMovements = await MovementsAsync(admin, s.Sugar.Id);
 
-        // Flour: counted 50 kg at the last known cost (19, from the purchase captured before the count)
-        // plus the 25 kg purchase dated after the count, entered when the count was confirmed.
+        // Flour: counted 50 kg at the cost known on the count date (16; the 19/kg purchase is dated after it)
+        // plus that later 25 kg purchase, entered when the count was confirmed: (50 x 16 + 25 x 19) / 75 = 17.
         Assert.Equal(75m, flour.CurrentStock);
-        Assert.Equal(19m, flour.AverageCost);
+        Assert.Equal(17m, flour.AverageCost);
+        Assert.Equal(16m, s.Opening.Items.Single(i => i.IngredientId == s.Flour.Id).UnitCost);
         Assert.Equal([MovementType.Purchase, MovementType.Opening], flourMovements!.Select(m => m.Type));
         Assert.Equal(s.AfterCapturedEarly.Folio, flourMovements[0].Reference);
         // Sugar: the purchase on the count date is already inside what was counted.
@@ -187,7 +188,7 @@ public class InventoryTests(ApiFactory factory)
         await admin.RecordAsync(Request(s.SupplierId, DaysAgo(4), Line(cocoa.Id, 10m, 1m, 900m)));   // 10 kg at 90
 
         var response = await admin.PostAsJsonAsync("/api/inventory/counts", new RecordCountRequest(Guid.NewGuid(),
-            StockCountType.Periodic, DaysAgo(1), null, [new(cocoa.Id, 7m)]));
+            StockCountType.Periodic, DaysAgo(0), null, [new(cocoa.Id, 7m)]));
         var count = await response.Content.ReadFromJsonAsync<StockCountResponse>();
         var stock = await StockAsync(admin, cocoa.Id);
         var movements = await MovementsAsync(admin, cocoa.Id);
@@ -206,7 +207,7 @@ public class InventoryTests(ApiFactory factory)
         var admin = await AdminAsync(s.App);
         var salt = await admin.CreateIngredientAsync(Unique("Sal"));
         await admin.RecordAsync(Request(s.SupplierId, DaysAgo(4), Line(salt.Id, 5m, 1m, 50m)));
-        var request = new RecordCountRequest(Guid.NewGuid(), StockCountType.Periodic, DaysAgo(1), null, [new(salt.Id, 4m)]);
+        var request = new RecordCountRequest(Guid.NewGuid(), StockCountType.Periodic, DaysAgo(0), null, [new(salt.Id, 4m)]);
 
         var first = await admin.PostAsJsonAsync("/api/inventory/counts", request);
         var retry = await admin.PostAsJsonAsync("/api/inventory/counts", request);
@@ -252,6 +253,36 @@ public class InventoryTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Reversing_waste_of_an_ingredient_without_cost_keeps_it_without_cost()
+    {
+        var s = await ScenarioAsync();
+        var admin = await AdminAsync(s.App);
+        var waste = await admin.PostAsJsonAsync("/api/inventory/movements",
+            new ManualMovementRequest(s.NeverBought.Id, MovementType.Waste, 2m, "se rompieron", null));
+        var wasteBody = await waste.Content.ReadFromJsonAsync<MovementResponse>();
+
+        await admin.PostAsJsonAsync($"/api/inventory/movements/{wasteBody!.Id}/reverse", new ReverseMovementRequest("error de captura"));
+        var eggs = await StockAsync(admin, s.NeverBought.Id);
+
+        Assert.Equal(30m, eggs.CurrentStock);
+        Assert.Null(eggs.AverageCost);
+        Assert.False(eggs.HasCost);
+    }
+
+    [Fact]
+    public async Task An_ingredient_with_stock_cannot_stop_being_stockable()
+    {
+        var s = await ScenarioAsync();
+        var admin = await AdminAsync(s.App);
+
+        var response = await admin.PutAsJsonAsync($"/api/ingredients/{s.Sugar.Id}",
+            new IngredientRequest(s.Sugar.Name, s.Sugar.Category, Units.Kilogram.Id, false, null, null));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("has_stock", (await response.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+    }
+
+    [Fact]
     public async Task Stock_below_zero_is_flagged_for_review()
     {
         var s = await ScenarioAsync();
@@ -278,15 +309,15 @@ public class InventoryTests(ApiFactory factory)
 
         var response = await admin.PostAsJsonAsync("/api/inventory/counts", new RecordCountRequest(Guid.NewGuid(),
             StockCountType.Periodic, DaysAgo(-1), null, [new(s.Flour.Id, -1m), new(s.Flour.Id, 1m), new(Guid.NewGuid(), 1m)]));
-        var beforeOpening = await admin.PostAsJsonAsync("/api/inventory/counts", new RecordCountRequest(Guid.NewGuid(),
-            StockCountType.Periodic, DaysAgo(40), null, [new(s.Flour.Id, 1m)]));
+        var backdated = await admin.PostAsJsonAsync("/api/inventory/counts", new RecordCountRequest(Guid.NewGuid(),
+            StockCountType.Periodic, DaysAgo(2), null, [new(s.Flour.Id, 1m)]));
         var body = await response.Content.ReadFromJsonAsync<ValidationBody>();
 
         Assert.Equal(["future_date"], body!.Errors["countedOn"]);
         Assert.Equal(["must_not_be_negative"], body.Errors["items[0].countedQuantity"]);
         Assert.Equal(["duplicate"], body.Errors["items[1].ingredientId"]);
         Assert.Equal(["not_found"], body.Errors["items[2].ingredientId"]);
-        Assert.Equal(["before_opening"], (await beforeOpening.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["countedOn"]);
+        Assert.Equal(["must_be_today"], (await backdated.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["countedOn"]);
     }
 
     [Fact]
@@ -302,7 +333,7 @@ public class InventoryTests(ApiFactory factory)
         var waste = await admin.PostAsJsonAsync("/api/inventory/movements",
             new ManualMovementRequest(flour.Id, MovementType.Waste, 1m, "prueba", null));
         var periodic = await admin.PostAsJsonAsync("/api/inventory/counts",
-            new RecordCountRequest(Guid.NewGuid(), StockCountType.Periodic, DaysAgo(1), null, [new(flour.Id, 1m)]));
+            new RecordCountRequest(Guid.NewGuid(), StockCountType.Periodic, DaysAgo(0), null, [new(flour.Id, 1m)]));
 
         Assert.False(inventory!.HasOpeningCount);
         Assert.Equal(0m, inventory.Items.Single(i => i.IngredientId == flour.Id).CurrentStock);

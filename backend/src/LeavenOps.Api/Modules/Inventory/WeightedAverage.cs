@@ -4,7 +4,8 @@ namespace LeavenOps.Api.Modules.Inventory;
 // - A movement with its own cost (entry, or reversal of one) moves the average:
 //     new_average = (stock x average + quantity x cost) / (stock + quantity)
 // - Entering with no positive stock (or no known average) takes the entry cost.
-// - Removing value never runs the formula on a zero or negative balance; the average is kept.
+// - Removing value never runs the formula on a zero or negative balance, nor lets it reach zero;
+//   the average is kept.
 // - A movement without its own cost (waste, counts, adjustments) is valued at the current
 //   average and never changes it.
 public static class WeightedAverage
@@ -27,9 +28,12 @@ public static class WeightedAverage
         }
         else
         {
-            average = stock > 0 && before.AverageCost is not null
-                ? Math.Max(0m, (before.Stock * before.AverageCost.Value + quantity * cost.Value) / stock)
-                : before.AverageCost;
+            // If removing this value would leave a zero or negative average (stock was consumed in between),
+            // the previous average is kept rather than valuing what remains at nothing.
+            var candidate = stock > 0 && before.AverageCost is not null
+                ? (before.Stock * before.AverageCost.Value + quantity * cost.Value) / stock
+                : (decimal?)null;
+            average = candidate is > 0 ? candidate : before.AverageCost;
         }
 
         return new Balance(stock, average is null ? null : Round(average.Value));

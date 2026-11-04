@@ -89,6 +89,12 @@ public class IngredientsController(AppDbContext db) : ControllerBase
             return Conflict(new { error = "base_unit_locked" });
         }
 
+        // Stock of a non-stockable ingredient could never be counted or adjusted back to zero.
+        if (request.IsStockable == false && ingredient.IsStockable && ingredient.CurrentStock != 0)
+        {
+            return Conflict(new { error = "has_stock" });
+        }
+
         ingredient.Name = name;
         ingredient.NameKey = key;
         ingredient.Category = request.Category!;

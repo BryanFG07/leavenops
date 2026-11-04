@@ -44,6 +44,16 @@ public class WeightedAverageTests
     }
 
     [Fact]
+    public void Reversing_an_expensive_entry_after_consumption_never_values_stock_at_zero()
+    {
+        var b = Apply(new Balance(10m, 10m), 2m, 100m);   // 12 at 25
+        b = Apply(b, -5m, null);                          // consume 5 at 25
+        var afterCancel = Apply(b, -2m, 100m);            // remove the 2 at 100: (7 x 25 - 200) / 5 < 0
+
+        Assert.Equal(new Balance(5m, 25m), afterCancel);
+    }
+
+    [Fact]
     public void Removing_value_below_zero_keeps_the_average()
     {
         Assert.Equal(new Balance(-5m, 16m), Apply(new Balance(20m, 16m), -25m, 19m));

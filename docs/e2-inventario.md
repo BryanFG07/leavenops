@@ -41,7 +41,7 @@ Los movimientos **nunca se editan ni se borran**. Un error se corrige con un mov
 
 | Tipo | Signo | Origen | Costo unitario |
 |---|---|---|---|
-| `opening` | + | Conteo inicial | Último costo de compra del ingrediente; si no hay, 0 y se marca "sin costo" |
+| `opening` | + | Conteo inicial | Costo de la última compra con fecha igual o anterior al conteo; si no hay, queda "sin costo" |
 | `purchase` | + | Renglón de compra confirmada posterior al conteo inicial | Costo unitario del renglón |
 | `count_consumption` | − | Conteo periódico: se contó menos de lo esperado | Costo promedio vigente |
 | `count_surplus` | + | Conteo periódico: se contó más de lo esperado | Costo promedio vigente |
@@ -49,19 +49,20 @@ Los movimientos **nunca se editan ni se borran**. Un error se corrige con un mov
 | `adjustment` | ± | Ajuste manual con motivo | Costo promedio vigente |
 | `reversal` | contrario al original | Reversa de cualquier movimiento | El del movimiento original |
 
-Un índice único por origen (`source_type`, `source_id`, `type`) impide que una misma compra o conteo genere dos veces su movimiento.
+Un índice único por origen (`source_type`, `source_id`, `type`) impide que una misma compra o conteo genere dos veces su movimiento. El conteo inicial y las entradas o reversas de compras se serializan con un mismo bloqueo, así que una compra guardada o cancelada mientras se guarda el conteo entra (o sale) exactamente una vez.
 
 ### 3.3 Conteo inicial
 
 - Se captura una sola vez: fecha del conteo y cantidad contada de cada ingrediente inventariable. Los que no captures quedan en 0.
 - Las compras con fecha **igual o anterior** al conteo **no** generan entrada: ya están dentro de lo contado. **(confirmar: supone que cuentas al cierre del día; si cuentas en la mañana antes de recibir, las compras de ese día deberían entrar)**.
 - Las compras con fecha **posterior** generan su entrada. Si ya las habías capturado antes de confirmar el conteo, sus entradas se generan al confirmarlo. No hay que recapturar nada.
-- El costo inicial de cada ingrediente es su último costo de compra conocido (E1). Si un ingrediente nunca se compró, entra con costo 0 y aparece como "sin costo" hasta su primera compra. **(confirmar)**
+- El costo inicial de cada ingrediente es el de su última compra con fecha igual o anterior al conteo (nunca una posterior, que ya entra como compra). Si no hay ninguna, aparece como "sin costo" hasta su primera compra. **(confirmar)**
 
 ### 3.4 Conteos periódicos
 
-- Solo después del conteo inicial. Capturas fecha y cantidades contadas (no hace falta contar todo: solo los ingredientes que captures).
-- Para cada ingrediente contado: `esperado = existencia al momento de confirmar`, `diferencia = contado − esperado`.
+- Solo después del conteo inicial y siempre con la fecha de hoy: se compara contra la existencia en ese momento, así que un conteo con fecha pasada contaría como consumo las compras posteriores. Captura las compras pendientes antes de contar.
+- Solo cuentas los ingredientes que captures; no hace falta contarlo todo.
+- Para cada ingrediente contado: `esperado = existencia al guardar`, `diferencia = contado − esperado`.
 - Diferencia negativa → `count_consumption` (lo que se usó o se perdió sin registrar). Positiva → `count_surplus`.
 - Es el mecanismo del MVP para que el inventario baje sin recetas (propuesta, sección 5.3).
 
@@ -75,12 +76,15 @@ nuevo_promedio = (existencia × promedio + cantidad × costo_entrada) / (existen
 
 - Si la existencia previa es 0 o negativa, el nuevo promedio es el costo de la entrada.
 - Las salidas y los ajustes se valúan al promedio vigente y ese costo **se guarda en el movimiento**: cambiar después el precio de la harina no altera el pasado.
-- Una reversa de entrada quita su valor: `(existencia × promedio − cantidad × costo) / (existencia − cantidad)` si queda existencia positiva; si no, el promedio no cambia.
+- Una reversa de entrada quita su valor: `(existencia × promedio − cantidad × costo) / (existencia − cantidad)` si queda existencia positiva y el resultado es mayor que 0; si no, el promedio no cambia.
+- Revertir una merma o un ajuste de un ingrediente "sin costo" no le inventa costo.
 - El orden de cálculo es el orden en que se registran los movimientos (no la fecha del ticket). **(confirmar; es lo habitual y evita recalcular el pasado)**
 
 ### 3.6 Existencia negativa
 
-Se permite (se usó más de lo registrado) con advertencia: el ingrediente queda marcado **"revisar"** hasta el siguiente conteo, y el promedio no se recalcula con saldo negativo.
+Se permite (se usó más de lo registrado) con advertencia: mientras la existencia sea negativa, el ingrediente aparece como **"revisar"**. El promedio no se recalcula con saldo negativo.
+
+Un ingrediente con existencias no puede dejar de ser inventariable: primero se llevan a cero con un conteo o ajuste.
 
 ### 3.7 Cancelar una compra
 
@@ -105,7 +109,7 @@ Si la compra había generado entradas, al cancelarla se generan sus reversas en 
 
 ### `ingredients` (columnas nuevas, derivadas)
 
-`current_stock numeric(16,6)`, `average_cost numeric(18,6)`, `needs_review bool`.
+`current_stock numeric(16,6)`, `average_cost numeric(18,6)`. "Revisar" se calcula (`current_stock < 0`), no se guarda.
 
 ### `stock_counts` / `stock_count_items`
 

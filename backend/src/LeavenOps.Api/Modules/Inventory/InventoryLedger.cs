@@ -66,10 +66,20 @@ public class InventoryLedger(AppDbContext db, BusinessClock clock)
         return movement;
     }
 
-    // Undoes a movement with the opposite quantity at its original cost.
+    // Undoes a movement with the opposite quantity at its original cost. When the ingredient has no known
+    // average yet, the original was valued at "no cost" too, so the reversal must not invent one.
     public InventoryMovement Reverse(Ingredient ingredient, InventoryMovement original, Guid userId, string reason) =>
-        Record(ingredient, new Entry(MovementType.Reversal, -original.Quantity, original.UnitCost, clock.Today,
-            original.SourceType, original.SourceId, userId, reason, original.Id));
+        Record(ingredient, new Entry(MovementType.Reversal, -original.Quantity,
+            ingredient.AverageCost is null && !MovementType.CarriesCost(original.Type) ? null : original.UnitCost,
+            clock.Today, original.SourceType, original.SourceId, userId, reason, original.Id));
+
+    // One serialization point for everything that depends on the opening count (the count itself and
+    // purchase entries/reversals), held until the caller's transaction ends. Without it, a purchase saved
+    // or cancelled while the opening count is being saved could miss its entry or keep a cancelled one.
+    public const long OpeningLockKey = 727_001;
+
+    public async Task LockOpeningAsync() =>
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({OpeningLockKey})");
 
     public Task<DateOnly?> OpeningDateAsync() =>
         db.StockCounts.Where(c => c.Type == StockCountType.Opening).Select(c => (DateOnly?)c.CountedOn).SingleOrDefaultAsync();
