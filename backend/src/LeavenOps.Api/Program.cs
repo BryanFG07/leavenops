@@ -1,0 +1,47 @@
+using LeavenOps.Api.Modules.Auth;
+using LeavenOps.Api.Shared.Http;
+using LeavenOps.Api.Shared.Persistence;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    .UseSnakeCaseNamingConvention());
+
+builder.Services.AddControllers();
+builder.Services.AddLeavenOpsAuth(builder.Configuration);
+builder.Services.AddProblemDetails();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    // The API runs behind the nginx container; trust its X-Forwarded-* headers.
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+var app = builder.Build();
+
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
+await AdminSeeder.SeedAsync(app.Services, app.Configuration, app.Logger);
+
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseMiddleware<ClientHeaderMiddleware>();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
+
+public partial class Program;

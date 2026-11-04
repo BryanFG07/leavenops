@@ -1,0 +1,30 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { routes } from '../router'
+
+export function renderApp(path: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return router
+}
+
+type Handler = (init: RequestInit) => { status: number; body?: unknown }
+
+// Minimal fetch stub keyed by "METHOD /path".
+export function stubApi(handlers: Record<string, Handler>) {
+  const calls: { key: string; init: RequestInit }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const key = `${init.method ?? 'GET'} ${String(input)}`
+    calls.push({ key, init })
+    const handler = handlers[key]
+    const result = handler ? handler(init) : { status: 404, body: { error: 'not_stubbed' } }
+    return new Response(result.body === undefined ? '' : JSON.stringify(result.body), { status: result.status })
+  }) as typeof fetch
+  return calls
+}

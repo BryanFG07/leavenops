@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LeavenOps.Api/LeavenOps.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LeavenOps.Api.Tests/LeavenOps.Api.Tests.csproj" />
+  </Folder>
+</Solution>

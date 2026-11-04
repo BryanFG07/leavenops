@@ -1,0 +1,19 @@
+.env
+bin/
+obj/
+node_modules/
+dist/
+*.user
+.vs/
+.vscode/
+.idea/
+*.log
+TestResults/
+
+# Local AI assistant files
+CLAUDE.md
+# Local AI runtime state
+.atl/
+
+# Private business documents (real data)
+docs/private/

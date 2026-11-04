@@ -1,0 +1,30 @@
+import { createBrowserRouter } from 'react-router'
+import { RequireAuth } from './auth/RequireAuth'
+import { AppLayout } from './layouts/AppLayout'
+import { ComingSoonPage } from './pages/ComingSoonPage'
+import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
+import { UsersPage } from './pages/UsersPage'
+
+export const routes = [
+  { path: '/login', element: <LoginPage /> },
+  {
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'ventas', element: <ComingSoonPage title="Ventas" /> },
+      { path: 'compras', element: <RequireAuth role="admin"><ComingSoonPage title="Compras" /></RequireAuth> },
+      { path: 'inventario', element: <RequireAuth role="admin"><ComingSoonPage title="Inventario" /></RequireAuth> },
+      { path: 'gastos', element: <RequireAuth role="admin"><ComingSoonPage title="Gastos" /></RequireAuth> },
+      { path: 'reportes', element: <RequireAuth role="admin"><ComingSoonPage title="Reportes" /></RequireAuth> },
+      { path: 'usuarios', element: <RequireAuth role="admin"><UsersPage /></RequireAuth> },
+      { path: '*', element: <ComingSoonPage title="Página no encontrada" /> },
+    ],
+  },
+]
+
+export const router = createBrowserRouter(routes)

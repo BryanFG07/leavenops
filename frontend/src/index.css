@@ -1,0 +1,26 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-cream-50: #fbf7f1;
+  --color-cream-100: #f5ebdd;
+  --color-cream-200: #ead9c2;
+  --color-cream-300: #dcc3a3;
+  --color-coffee-400: #a0714f;
+  --color-coffee-500: #85583a;
+  --color-coffee-600: #6b4226;
+  --color-coffee-700: #53321c;
+  --color-coffee-800: #3b2416;
+  --color-ink: #1a1410;
+
+  --font-display: Georgia, 'Times New Roman', serif;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-cream-50 text-ink antialiased;
+  }
+}
