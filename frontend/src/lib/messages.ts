@@ -31,6 +31,16 @@ const errorMessages: Record<string, string> = {
   invalid_body: 'Revisa los datos capturados.',
   already_cancelled: 'Esta compra ya estaba cancelada.',
   purchase_cancelled: 'Una compra cancelada no se puede corregir.',
+  opening_exists: 'El conteo inicial ya se registró.',
+  opening_required: 'Primero registra el conteo inicial.',
+  before_opening: 'La fecha no puede ser anterior al conteo inicial.',
+  not_stockable: 'Este ingrediente no lleva inventario.',
+  duplicate: 'Está repetido.',
+  must_not_be_zero: 'No puede ser cero.',
+  already_reversed: 'Este movimiento ya se revirtió.',
+  not_reversible: 'Este movimiento no se puede revertir aquí.',
+  count_needs_items: 'Captura al menos un ingrediente.',
+  invalid_type: 'Elige el tipo.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {
