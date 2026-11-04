@@ -17,3 +17,6 @@ CLAUDE.md
 
 # Private business documents (real data)
 docs/private/
+
+# ODD task logs (may contain business data)
+odd/
