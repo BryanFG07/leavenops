@@ -16,13 +16,14 @@ export function renderApp(path: string) {
 
 type Handler = (init: RequestInit) => { status: number; body?: unknown }
 
-// Minimal fetch stub keyed by "METHOD /path".
+// Minimal fetch stub keyed by "METHOD /path". A key ending in "*" matches any URL with that prefix.
 export function stubApi(handlers: Record<string, Handler>) {
   const calls: { key: string; init: RequestInit }[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const key = `${init.method ?? 'GET'} ${String(input)}`
     calls.push({ key, init })
-    const handler = handlers[key]
+    const prefixKey = Object.keys(handlers).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))
+    const handler = handlers[key] ?? (prefixKey ? handlers[prefixKey] : undefined)
     const result = handler ? handler(init) : { status: 404, body: { error: 'not_stubbed' } }
     return new Response(result.body === undefined ? '' : JSON.stringify(result.body), { status: result.status })
   }) as typeof fetch

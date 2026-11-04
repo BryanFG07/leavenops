@@ -353,6 +353,212 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Number"));
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payment_method");
+
+                    b.Property<DateOnly>("PurchasedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("purchased_on");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("total");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchases");
+
+                    b.HasIndex("CancelledById")
+                        .HasDatabaseName("ix_purchases_cancelled_by_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_purchases_created_by_id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchases_idempotency_key");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchases_number");
+
+                    b.HasIndex("PurchasedOn")
+                        .HasDatabaseName("ix_purchases_purchased_on");
+
+                    b.HasIndex("SupplierId")
+                        .HasDatabaseName("ix_purchases_supplier_id");
+
+                    b.ToTable("purchases", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_purchases_cancellation", "(status = 'cancelled') = (cancelled_at IS NOT NULL AND cancelled_by_id IS NOT NULL AND cancel_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_purchases_payment_method", "payment_method IN ('cash', 'transfer', 'card')");
+
+                            t.HasCheckConstraint("ck_purchases_status", "status IN ('confirmed', 'cancelled')");
+
+                            t.HasCheckConstraint("ck_purchases_total", "total >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.PurchaseItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("BaseQuantity")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("base_quantity");
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("brand");
+
+                    b.Property<Guid>("IngredientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ingredient_id");
+
+                    b.Property<bool>("IsBulk")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_bulk");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_number");
+
+                    b.Property<decimal>("PackageCount")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("package_count");
+
+                    b.Property<Guid?>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<string>("PackageName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("package_name");
+
+                    b.Property<decimal>("PackagePrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("package_price");
+
+                    b.Property<decimal>("PackageSize")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("package_size");
+
+                    b.Property<Guid>("PurchaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_id");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_items");
+
+                    b.HasIndex("IngredientId")
+                        .HasDatabaseName("ix_purchase_items_ingredient_id");
+
+                    b.HasIndex("PackageId")
+                        .HasDatabaseName("ix_purchase_items_package_id");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_purchase_items_unit_id");
+
+                    b.HasIndex("PurchaseId", "LineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchase_items_purchase_id_line_number");
+
+                    b.ToTable("purchase_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_items_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_purchase_items_base_quantity", "base_quantity > 0");
+
+                            t.HasCheckConstraint("ck_purchase_items_package_count", "package_count > 0");
+
+                            t.HasCheckConstraint("ck_purchase_items_package_size", "package_size > 0");
+                        });
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Catalog.Ingredient", b =>
                 {
                     b.HasOne("LeavenOps.Api.Modules.Catalog.Unit", "BaseUnit")
@@ -384,6 +590,76 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Ingredient");
 
                     b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CancelledBy")
+                        .WithMany()
+                        .HasForeignKey("CancelledById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_purchases_users_cancelled_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchases_users_created_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchases_suppliers_supplier_id");
+
+                    b.Navigation("CancelledBy");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.PurchaseItem", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_items_ingredients_ingredient_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Package", null)
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_purchase_items_packages_package_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Purchasing.Purchase", "Purchase")
+                        .WithMany("Items")
+                        .HasForeignKey("PurchaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_items_purchases_purchase_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Unit", "Unit")
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_items_units_unit_id");
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Purchase");
+
+                    b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

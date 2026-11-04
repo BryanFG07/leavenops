@@ -3,6 +3,9 @@ import { RequireAuth } from './auth/RequireAuth'
 import { IngredientDetailPage } from './catalog/IngredientDetailPage'
 import { IngredientsPage } from './catalog/IngredientsPage'
 import { SuppliersPage } from './catalog/SuppliersPage'
+import { NewPurchasePage } from './purchasing/NewPurchasePage'
+import { PurchaseDetailPage } from './purchasing/PurchaseDetailPage'
+import { PurchasesPage } from './purchasing/PurchasesPage'
 import { AppLayout } from './layouts/AppLayout'
 import { ComingSoonPage } from './pages/ComingSoonPage'
 import { HomePage } from './pages/HomePage'
@@ -24,7 +27,9 @@ export const routes = [
         path: 'compras',
         element: <RequireAuth role="admin"><Outlet /></RequireAuth>,
         children: [
-          { index: true, element: <ComingSoonPage title="Compras" /> },
+          { index: true, element: <PurchasesPage /> },
+          { path: 'nueva', element: <NewPurchasePage /> },
+          { path: ':id', element: <PurchaseDetailPage /> },
           { path: 'ingredientes', element: <IngredientsPage /> },
           { path: 'ingredientes/:id', element: <IngredientDetailPage /> },
           { path: 'proveedores', element: <SuppliersPage /> },

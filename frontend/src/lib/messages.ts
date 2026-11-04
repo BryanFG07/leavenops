@@ -19,6 +19,13 @@ const errorMessages: Record<string, string> = {
   not_found: 'No existe.',
   inactive: 'Está desactivado.',
   invalid_number: 'Escribe un número válido.',
+  future_date: 'La fecha no puede ser futura.',
+  too_old: 'La fecha no puede tener más de un año.',
+  invalid_payment_method: 'Elige la forma de pago.',
+  package_mismatch: 'Esa presentación es de otro ingrediente.',
+  too_many: 'Son demasiados productos para una sola compra.',
+  too_small: 'La cantidad es demasiado pequeña.',
+  review_fields: 'Revisa los campos marcados.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {

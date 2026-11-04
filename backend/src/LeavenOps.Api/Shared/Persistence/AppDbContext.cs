@@ -1,5 +1,6 @@
 using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Modules.Catalog;
+using LeavenOps.Api.Modules.Purchasing;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeavenOps.Api.Shared.Persistence;
@@ -11,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<Ingredient> Ingredients => Set<Ingredient>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Package> Packages => Set<Package>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

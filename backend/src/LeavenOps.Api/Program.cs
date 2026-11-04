@@ -1,5 +1,6 @@
 using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Modules.Catalog;
+using LeavenOps.Api.Modules.Purchasing;
 using LeavenOps.Api.Shared.Http;
 using LeavenOps.Api.Shared.Persistence;
 using LeavenOps.Api.Shared.Time;
@@ -10,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<BusinessClock>();
+builder.Services.AddScoped<PurchasePreparer>();
 builder.Services.AddDbContext<AppDbContext>(options => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
     .UseSnakeCaseNamingConvention());
