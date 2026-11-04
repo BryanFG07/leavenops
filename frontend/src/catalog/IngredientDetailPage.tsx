@@ -4,6 +4,7 @@ import { Button } from '../components/Button'
 import { SelectField, TextField } from '../components/Field'
 import { formatDate, formatMoney, formatQuantity, unitLabel } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
+import { PriceHistory } from '../purchasing/PriceHistory'
 import { PurchasingTabs } from '../purchasing/PurchasingTabs'
 import { useCreatePackage, useIngredient, usePackages, useSetActive, useUnits } from './api'
 import { IngredientForm } from './IngredientForm'
@@ -74,6 +75,7 @@ function IngredientDetail({ ingredient }: { ingredient: Ingredient }) {
       </section>
 
       <PackagesSection ingredient={ingredient} />
+      <PriceHistory ingredient={ingredient} />
     </div>
   )
 }

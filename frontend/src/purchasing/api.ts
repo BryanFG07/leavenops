@@ -12,6 +12,7 @@ export interface PurchaseFilters {
 
 export const purchaseKeys = {
   all: ['purchases'] as const,
+  lists: ['purchases', 'list'] as const,
   list: (filters: PurchaseFilters) => ['purchases', 'list', filters] as const,
   detail: (id: string) => ['purchases', 'detail', id] as const,
 }
@@ -54,6 +55,53 @@ export interface RecordPurchaseInput {
   notes: string
   items: PurchaseLineInput[]
   acknowledgeWarnings: boolean
+}
+
+export function useUpdatePurchase(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { paymentMethod: PaymentMethod; notes: string }) =>
+      api<Purchase>(`/api/purchases/${id}`, { method: 'PATCH', body }),
+    onSuccess: (purchase) => {
+      queryClient.setQueryData(purchaseKeys.detail(id), purchase)
+      queryClient.invalidateQueries({ queryKey: purchaseKeys.lists })
+    },
+  })
+}
+
+export function useCancelPurchase(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => api<Purchase>(`/api/purchases/${id}/cancel`, { method: 'POST', body: { reason } }),
+    onSuccess: (purchase) => {
+      queryClient.setQueryData(purchaseKeys.detail(id), purchase)
+      queryClient.invalidateQueries({ queryKey: purchaseKeys.lists })
+      queryClient.invalidateQueries({ queryKey: ['ingredients'] })
+    },
+  })
+}
+
+export interface PriceHistoryEntry {
+  purchaseId: string
+  folio: string
+  purchasedOn: string
+  supplierName: string
+  brand: string | null
+  packageName: string
+  packageSize: string
+  unitCode: string
+  isBulk: boolean
+  packageCount: string
+  amount: string
+  baseQuantity: string
+  unitCost: string
+}
+
+export function usePriceHistory(ingredientId: string) {
+  return useQuery({
+    queryKey: ['ingredients', ingredientId, 'price-history'],
+    queryFn: () => api<PriceHistoryEntry[]>(`/api/ingredients/${ingredientId}/price-history`),
+  })
 }
 
 export function useRecordPurchase() {

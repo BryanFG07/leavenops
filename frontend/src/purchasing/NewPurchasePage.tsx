@@ -22,7 +22,8 @@ import {
 } from './draft'
 import { LineEditor } from './LineEditor'
 import { linesTotal } from './lineMath'
-import { paymentMethodLabels, paymentMethods } from './types'
+import { paymentMethodLabels, paymentMethods, type PurchaseWarning } from './types'
+import { WarningsDialog } from './WarningsDialog'
 
 function freshDraft(): PurchaseDraft {
   return {
@@ -48,6 +49,7 @@ export function NewPurchasePage() {
     return saved && hasContent(saved) ? saved : null
   })
   const [draft, setDraft] = useState<PurchaseDraft>(freshDraft)
+  const [warnings, setWarnings] = useState<PurchaseWarning[] | null>(null)
 
   useEffect(() => {
     if (!pending) saveDraft(draft)
@@ -63,6 +65,11 @@ export function NewPurchasePage() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    save(false)
+  }
+
+  const save = (acknowledgeWarnings: boolean) => {
+    setWarnings(null)
     record.mutate(
       {
         idempotencyKey: draft.idempotencyKey,
@@ -70,7 +77,7 @@ export function NewPurchasePage() {
         supplierId,
         paymentMethod: draft.paymentMethod,
         notes: draft.notes,
-        acknowledgeWarnings: false,
+        acknowledgeWarnings,
         items: draft.lines.map((l) => ({
           ingredientId: l.ingredientId,
           packageId: l.packageId,
@@ -98,12 +105,18 @@ export function NewPurchasePage() {
           saveLastSupplierId(supplierId)
           navigate(`/compras/${purchase.id}`, { replace: true })
         },
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === 'confirmation_required') {
+            setWarnings((error.body as { warnings: PurchaseWarning[] }).warnings)
+          }
+        },
       },
     )
   }
 
   const lineError = (index: number) => (field: string) => fieldError(record.error, `items[${index}].${field}`)
-  const general = generalError(record.error)
+  const needsConfirmation = record.error instanceof ApiError && record.error.code === 'confirmation_required'
+  const general = needsConfirmation ? undefined : generalError(record.error)
   const hasFieldErrors = record.error instanceof ApiError && Object.keys(record.error.fieldErrors).length > 0
 
   if (ingredients.isPending || suppliers.isPending || units.isPending) {
@@ -162,6 +175,11 @@ export function NewPurchasePage() {
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
           {general ?? errorMessage('review_fields')}
         </p>
+      )}
+
+      {warnings && (
+        <WarningsDialog warnings={warnings} ingredients={ingredients.data ?? []} saving={record.isPending}
+          onConfirm={() => save(true)} onReview={() => setWarnings(null)} />
       )}
 
       <div className="fixed inset-x-0 bottom-16 border-t border-cream-200 bg-cream-50/95 px-4 py-3 backdrop-blur md:bottom-0 md:left-60">

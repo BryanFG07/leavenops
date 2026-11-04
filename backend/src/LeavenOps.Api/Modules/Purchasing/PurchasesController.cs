@@ -1,5 +1,6 @@
 using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Shared.Persistence;
+using LeavenOps.Api.Shared.Time;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,8 @@ namespace LeavenOps.Api.Modules.Purchasing;
 [ApiController]
 [Route("api/purchases")]
 [Authorize(Policy = AuthPolicies.AdminOnly)]
-public class PurchasesController(AppDbContext db, PurchasePreparer preparer) : ControllerBase
+public class PurchasesController(AppDbContext db, PurchasePreparer preparer, PurchaseWarnings warningFinder, BusinessClock clock)
+    : ControllerBase
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
@@ -72,6 +74,12 @@ public class PurchasesController(AppDbContext db, PurchasePreparer preparer) : C
         var prepared = await preparer.PrepareAsync(request, ModelState);
         if (!ModelState.IsValid || prepared is null) return ValidationProblem(ModelState);
 
+        var warnings = await warningFinder.FindAsync(prepared);
+        if (warnings.Count > 0 && request.AcknowledgeWarnings != true)
+        {
+            return Conflict(new { error = "confirmation_required", warnings });
+        }
+
         var purchase = new Purchase
         {
             PurchasedOn = prepared.PurchasedOn,
@@ -118,6 +126,74 @@ public class PurchasesController(AppDbContext db, PurchasePreparer preparer) : C
 
         db.ChangeTracker.Clear();
         return Created($"/api/purchases/{purchase.Id}", PurchaseResponse.From((await LoadAsync(purchase.Id))!));
+    }
+
+    // POST /api/purchases/preview
+    // Same validation and math as saving, plus warnings, without saving anything.
+    [HttpPost("preview")]
+    public async Task<ActionResult<PreviewResponse>> Preview(RecordPurchaseRequest request)
+    {
+        var prepared = await preparer.PrepareAsync(request, ModelState);
+        if (!ModelState.IsValid || prepared is null) return ValidationProblem(ModelState);
+
+        var lines = prepared.Lines.Select(l => new PreviewLineResponse(l.LineNumber, l.Calculation.Amount,
+            l.Calculation.BaseQuantity, l.Calculation.UnitCost, l.Calculation.PackagePrice)).ToList();
+        return new PreviewResponse(prepared.Total, lines, await warningFinder.FindAsync(prepared));
+    }
+
+    // PATCH /api/purchases/{id}
+    // Corrects payment method and notes only; they change no quantity or cost.
+    [HttpPatch("{id:guid}")]
+    public async Task<ActionResult<PurchaseResponse>> Update(Guid id, UpdatePurchaseRequest request)
+    {
+        var purchase = await db.Purchases.SingleOrDefaultAsync(p => p.Id == id);
+        if (purchase is null) return NotFound();
+        if (purchase.Status == PurchaseStatus.Cancelled) return Conflict(new { error = "purchase_cancelled" });
+
+        if (request.PaymentMethod is not null && !PaymentMethod.IsValid(request.PaymentMethod))
+        {
+            ModelState.AddModelError("paymentMethod", "invalid_payment_method");
+        }
+        var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+        if (notes?.Length > Purchase.NotesMaxLength) ModelState.AddModelError("notes", "too_long");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        if (request.PaymentMethod is not null) purchase.PaymentMethod = request.PaymentMethod;
+        if (request.Notes is not null) purchase.Notes = notes;
+        await db.SaveChangesAsync();
+
+        db.ChangeTracker.Clear();
+        return PurchaseResponse.From((await LoadAsync(id))!);
+    }
+
+    // POST /api/purchases/{id}/cancel
+    // The purchase stays visible as cancelled; last costs are recalculated from the remaining purchases.
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<ActionResult<PurchaseResponse>> Cancel(Guid id, CancelPurchaseRequest request)
+    {
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length == 0) ModelState.AddModelError("reason", "required");
+        else if (reason.Length > Purchase.CancelReasonMaxLength) ModelState.AddModelError("reason", "too_long");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var purchase = await db.Purchases
+            .FromSql($"SELECT * FROM purchases WHERE id = {id} FOR UPDATE")
+            .Include(p => p.Items)
+            .SingleOrDefaultAsync();
+        if (purchase is null) return NotFound();
+        if (purchase.Status == PurchaseStatus.Cancelled) return Conflict(new { error = "already_cancelled" });
+
+        purchase.Status = PurchaseStatus.Cancelled;
+        purchase.CancelledAt = clock.UtcNow;
+        purchase.CancelledById = AuthClaims.GetUserId(User)!.Value;
+        purchase.CancelReason = reason;
+        await db.SaveChangesAsync();
+        await IngredientCostUpdater.RefreshAsync(db, purchase.Items.Select(i => i.IngredientId));
+        await transaction.CommitAsync();
+
+        db.ChangeTracker.Clear();
+        return PurchaseResponse.From((await LoadAsync(id))!);
     }
 
     private Task<Purchase?> FindByKeyAsync(Guid key) => Detailed().SingleOrDefaultAsync(p => p.IdempotencyKey == key);

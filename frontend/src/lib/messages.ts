@@ -26,6 +26,8 @@ const errorMessages: Record<string, string> = {
   too_many: 'Son demasiados productos para una sola compra.',
   too_small: 'La cantidad es demasiado pequeña.',
   review_fields: 'Revisa los campos marcados.',
+  already_cancelled: 'Esta compra ya estaba cancelada.',
+  purchase_cancelled: 'Una compra cancelada no se puede corregir.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {

@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { formatDate, formatMoney, formatQuantity, unitLabel } from '../lib/format'
 import { usePurchase } from './api'
+import { PurchaseActions } from './PurchaseActions'
 import { paymentMethodLabels, type Purchase } from './types'
 
 export function PurchaseDetailPage() {
@@ -69,6 +70,8 @@ function PurchaseDetail({ purchase }: { purchase: Purchase }) {
       </section>
 
       {purchase.notes && <p className="rounded-2xl border border-cream-200 bg-white p-4 text-coffee-700">{purchase.notes}</p>}
+
+      {!cancelled && <PurchaseActions purchase={purchase} />}
     </div>
   )
 }
