@@ -8,6 +8,8 @@ namespace LeavenOps.Api.Modules.Inventory;
 // purchases on or before the count date are already inside what was counted.
 public class PurchaseInventory(AppDbContext db, InventoryLedger ledger) : IPurchaseInventory
 {
+    public Task LockAsync() => ledger.LockOpeningAsync();
+
     public async Task OnConfirmedAsync(Purchase purchase)
     {
         await ledger.LockOpeningAsync();

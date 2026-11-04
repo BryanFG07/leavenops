@@ -110,6 +110,7 @@ public class PurchasesController(
         await using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
+            await inventory.LockAsync();
             db.Purchases.Add(purchase);
             await db.SaveChangesAsync();
             await IngredientCostUpdater.RefreshAsync(db, prepared.Lines.Select(l => l.Ingredient.Id));
@@ -177,6 +178,7 @@ public class PurchasesController(
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         await using var transaction = await db.Database.BeginTransactionAsync();
+        await inventory.LockAsync();
         var purchase = await db.Purchases
             .FromSql($"SELECT * FROM purchases WHERE id = {id} FOR UPDATE")
             .Include(p => p.Items)
