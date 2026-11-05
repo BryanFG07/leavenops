@@ -240,7 +240,7 @@ Deberías ver todas las pruebas en verde (`Failed: 0`). Las del frontend: `cd C:
 |---|---|---|
 | El backend no arranca: "connection refused" | La base no está corriendo | `docker compose up -d db` |
 | "password authentication failed" | `POSTGRES_PASSWORD` de `.env` no coincide con `appsettings.Development.json` (`leavenops`) | Déjalos iguales. Si cambiaste la contraseña después de crear la base, bórrala con `docker compose down -v` (pierdes los datos locales) |
-| Después del cambio de nombre a LeavenOps no puedes entrar a la base | La base ahora vive en el volumen `leavenops-db-data`; la anterior (`leavenops_db-data`) quedó huérfana | Nada que hacer: se crea vacía sola. Para liberar espacio: `docker volume rm leavenops_db-data` |
+| Después del cambio de nombre a LeavenOps no puedes entrar a la base | La base ahora vive en el volumen `leavenops_leavenops-db-data`; las anteriores (`leavenops_db-data`, `leavenops_leavenops-db-data`) quedaron huérfanas | Nada que hacer: la nueva se crea sola. Para liberar espacio: `docker volume rm leavenops_db-data leavenops_leavenops-db-data` |
 | El puerto 5432 está ocupado | Ya tienes otro PostgreSQL instalado en Windows | Detén ese servicio o cambia el puerto en `docker-compose.yml` (`"5433:5432"`) |
 | Login responde 400 `missing_client_header` | Llamaste a la API sin el encabezado `X-LeavenOps-Client` | Normal desde Postman: agrega el encabezado. La app ya lo envía |
 | Login responde 429 | Más de 5 intentos por minuto | Espera un minuto |

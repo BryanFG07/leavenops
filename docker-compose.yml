@@ -1,3 +1,6 @@
+# Fixed project name: volumes and network do not depend on the folder name.
+name: leavenops
+
 services:
   db:
     image: postgres:16-alpine
