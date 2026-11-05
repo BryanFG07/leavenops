@@ -33,8 +33,10 @@ export function useLogout() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => api<void>('/api/auth/logout', { method: 'POST' }),
+    // Drop every cached query except the session itself, then mark it logged out. Clearing the
+    // whole cache would orphan the session query that RequireAuth observes, leaving a blank page.
     onSettled: () => {
-      queryClient.clear()
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] })
       queryClient.setQueryData(ME_KEY, null)
     },
   })
