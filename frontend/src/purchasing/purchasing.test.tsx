@@ -330,5 +330,6 @@ describe('purchase list', () => {
     expect(within(card).getByText('Transferencia')).toBeInTheDocument()
     expect(within(card).getByText(/C-000007/)).toBeInTheDocument()
     expect(screen.getByTestId('period-total')).toHaveTextContent('$800.00')
+    expect(screen.getByText('1 compra')).toBeInTheDocument()
   })
 })

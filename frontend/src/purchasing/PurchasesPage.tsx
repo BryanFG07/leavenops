@@ -48,7 +48,7 @@ export function PurchasesPage() {
       </section>
 
       <div className="mt-4 flex items-baseline justify-between px-1">
-        <p className="text-coffee-600">{purchases.data ? `${purchases.data.totalCount} compras` : ' '}</p>
+        <p className="text-coffee-600">{purchases.data ? `${purchases.data.totalCount} ${purchases.data.totalCount === 1 ? 'compra' : 'compras'}` : ' '}</p>
         <p className="text-lg">
           <span className="text-coffee-600">Total del periodo </span>
           <strong className="text-coffee-800" data-testid="period-total">{formatMoney(purchases.data?.periodTotal)}</strong>

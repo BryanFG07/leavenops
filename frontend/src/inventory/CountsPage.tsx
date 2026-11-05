@@ -27,7 +27,7 @@ export function CountsPage() {
               <p className="font-semibold text-ink">{countTypeLabels[c.type]}</p>
               <p className="text-sm text-coffee-600">{formatDate(c.countedOn)} · {c.createdByName}</p>
             </div>
-            <span className="text-sm text-coffee-700">{c.itemCount} ingredientes</span>
+            <span className="text-sm text-coffee-700">{c.itemCount} {c.itemCount === 1 ? 'ingrediente' : 'ingredientes'}</span>
           </Link>
         ))}
       </section>
