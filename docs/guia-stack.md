@@ -58,6 +58,17 @@ En desarrollo, Vite (5173) reenvía todo lo que empieza con `/api` al backend (5
 
 Opcional: **DBeaver** o **pgAdmin** para ver la base de datos con interfaz gráfica (como TablePlus/phpMyAdmin).
 
+En Windows puedes instalar todo desde PowerShell con `winget` (cierra y abre la terminal al terminar para que tome el PATH):
+
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install Docker.DockerDesktop
+winget install Microsoft.DotNet.SDK.10
+```
+
+Después abre **Docker Desktop** una vez y espera a que diga *Engine running*. Comprueba con `git --version`, `node -v`, `docker --version` y `dotnet --version`.
+
 ---
 
 ## 3. Dos formas de correrlo
@@ -69,6 +80,8 @@ cd C:\Projects\leavenops
 copy .env.example .env      # en tu computadora puedes dejar POSTGRES_PASSWORD=leavenops; cambia ADMIN_PASSWORD
 docker compose up --build
 ```
+
+En `.env` también puedes poner `BUSINESS_NAME=` con el nombre de tu negocio: es el que aparece en el logo y en el título de la app. Si lo dejas vacío, se muestra "LeavenOps".
 
 Abre http://localhost:8080 y entra con el correo y la contraseña que pusiste en `.env`.
 Para detener: `Ctrl + C`, o `docker compose down`.
@@ -95,9 +108,11 @@ npm run dev
 
 Abre http://localhost:5173 y entra con `admin@leavenops.local` / `CambiaEsta123!`.
 
-> En modo desarrollo, el backend lee `appsettings.Development.json`. Al arrancar aplica las migraciones y crea el admin si la tabla `users` está vacía.
+> En modo desarrollo, el backend lee `appsettings.Development.json`. Al arrancar aplica las migraciones, crea el admin si la tabla `users` está vacía y carga el catálogo inicial si existe `docs/private/seed/catalog.json`.
 
-> Si `docker compose up -d db` se queja porque falta `ADMIN_EMAIL`, crea primero el `.env` (paso de la opción A).
+> `docker compose` necesita el `.env` aunque solo levantes la base: créalo primero (paso de la opción A).
+
+> **Nombre del negocio en desarrollo:** crea `backend/src/LeavenOps.Api/appsettings.Local.json` (no se sube a git) con `{ "Business": { "Name": "Tu panadería" } }`. Ahí van los datos propios de tu instalación.
 
 ---
 
@@ -167,7 +182,7 @@ Archivos para empezar a leer, en este orden:
 3. `src/lib/api.ts`: la única función que habla con el backend.
 4. `src/auth/useAuth.ts`: login, logout y "quién soy".
 5. `src/pages/LoginPage.tsx`: una pantalla completa.
-6. `src/index.css`: la paleta de colores de LeavenOps (`cream`, `coffee`, `ink`).
+6. `src/index.css`: la paleta de colores de la interfaz (`cream`, `coffee`, `ink`).
 
 ---
 
@@ -215,7 +230,7 @@ $env:LEAVENOPS_TEST_CONNECTION="Host=localhost;Database=leavenops_test;Username=
 dotnet test
 ```
 
-Deberías ver `Passed: 13`.
+Deberías ver todas las pruebas en verde (`Failed: 0`). Las del frontend: `cd C:\Projects\leavenops\frontend` y `npm test`.
 
 ---
 
@@ -225,6 +240,7 @@ Deberías ver `Passed: 13`.
 |---|---|---|
 | El backend no arranca: "connection refused" | La base no está corriendo | `docker compose up -d db` |
 | "password authentication failed" | `POSTGRES_PASSWORD` de `.env` no coincide con `appsettings.Development.json` (`leavenops`) | Déjalos iguales. Si cambiaste la contraseña después de crear la base, bórrala con `docker compose down -v` (pierdes los datos locales) |
+| Después del cambio de nombre a LeavenOps no puedes entrar a la base | La base ahora vive en el volumen `leavenops-db-data`; la anterior (`leavenops_db-data`) quedó huérfana | Nada que hacer: se crea vacía sola. Para liberar espacio: `docker volume rm leavenops_db-data` |
 | El puerto 5432 está ocupado | Ya tienes otro PostgreSQL instalado en Windows | Detén ese servicio o cambia el puerto en `docker-compose.yml` (`"5433:5432"`) |
 | Login responde 400 `missing_client_header` | Llamaste a la API sin el encabezado `X-LeavenOps-Client` | Normal desde Postman: agrega el encabezado. La app ya lo envía |
 | Login responde 429 | Más de 5 intentos por minuto | Espera un minuto |

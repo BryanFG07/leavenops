@@ -1,6 +1,6 @@
-# Bakery Management System
+# LeavenOps
 
-Management system for bakeries, built for a real bakery in operation.
+Bakery management system, built for a real bakery in operation.
 Purchases, inventory, recipes and production, sales, cash register, expenses and reports.
 
 Code, database and developer docs are in English; the user interface is in Spanish (es-MX).
@@ -60,6 +60,13 @@ npm run dev
 ```
 
 Development admin: `admin@leavenops.local` / `CambiaEsta123!` (change it in `appsettings.Development.json`).
+
+## Business name
+
+LeavenOps is generic; the business it runs for is configuration. `Business:Name` (env `Business__Name`,
+or `BUSINESS_NAME` in `.env` for Docker) is shown in the logo and page title, and served by the public
+`GET /api/business`. For local development put installation-specific settings in
+`backend/src/LeavenOps.Api/appsettings.Local.json` (git-ignored), e.g. `{ "Business": { "Name": "My Bakery" } }`.
 
 ## Initial catalog (optional)
 

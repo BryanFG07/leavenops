@@ -9,7 +9,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - leavenops-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U leavenops -d leavenops"]
       interval: 5s
@@ -28,6 +28,7 @@ services:
       Database__MigrateOnStartup: "true"
       # Local Docker runs over plain HTTP; set to true once the server has HTTPS.
       Auth__RequireSecureCookie: ${REQUIRE_SECURE_COOKIE:-false}
+      Business__Name: ${BUSINESS_NAME:-LeavenOps}
       Seed__Admin__Name: ${ADMIN_NAME:-Administrador}
       Seed__Admin__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
       Seed__Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
@@ -41,4 +42,4 @@ services:
       - "8080:80"
 
 volumes:
-  db-data:
+  leavenops-db-data:

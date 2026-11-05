@@ -52,6 +52,18 @@ describe('login flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Correo o contraseña incorrectos.')
   })
 
+  it('shows the configured business name in the logo and the page title', async () => {
+    stubApi({
+      'GET /api/auth/me': () => ({ status: 401 }),
+      'GET /api/business': () => ({ status: 200, body: { name: 'Panadería Centro', timeZone: 'America/Monterrey', currency: 'MXN' } }),
+    })
+
+    renderApp('/login')
+
+    expect(await screen.findByText('Centro')).toHaveClass('text-coffee-400')
+    await waitFor(() => expect(document.title).toBe('Panadería Centro'))
+  })
+
   it('keeps cashiers out of admin-only modules', async () => {
     stubApi({ 'GET /api/auth/me': () => ({ status: 200, body: cashier }) })
 

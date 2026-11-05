@@ -20,3 +20,6 @@ docs/private/
 
 # ODD task logs (may contain business data)
 odd/
+
+# Local-only settings (business name, private paths)
+appsettings.Local.json
