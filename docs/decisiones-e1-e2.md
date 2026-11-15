@@ -21,13 +21,13 @@ Cada decisión trae mi recomendación. Las que dicen **Confirmar** cambian el co
 
 ## E2 · Inventario (rama `feat/e2-inventory`, sale de E1)
 
-**Estado (2026-11-15):** confirmadas D10–D17. Pendiente: D9.
+**Estado (2026-11-15):** todas confirmadas (D9–D17).
 
 El diseño completo está en `docs/e2-inventario.md` (borrador). No había diseño aprobado, así que lo escribí a partir de la propuesta.
 
 | # | Decisión | Por qué | Recomendación |
 |---|---|---|---|
-| D9 | **Confirmar.** Las compras con fecha **igual o anterior** al conteo inicial no entran al inventario; las posteriores sí. | Supone que cuentas al cierre del día. | Si cuentas en la mañana antes de recibir, dímelo y cambio a "igual o posterior". |
+| D9 ✔ | **Confirmada.** Las compras con fecha **igual o anterior** al conteo inicial no entran al inventario; las posteriores sí. | Supone que cuentas al cierre del día. | Si cuentas en la mañana antes de recibir, dímelo y cambio a "igual o posterior". |
 | D10 ✔ | **Confirmada.** En el conteo inicial, cada ingrediente toma como costo el de su última compra con fecha igual o anterior al conteo. Si no hay ninguna, entra "sin costo" hasta su primera compra. | No hay otro dato real de costo, y no se inventan costos. | Dejarlo así. |
 | D11 ✔ | **Confirmada.** Los conteos se guardan ya confirmados, en un solo paso. El borrador queda en el teléfono. | Evita conteos a medias en el servidor. | Dejarlo así. |
 | D12 ✔ | **Confirmada.** Los conteos periódicos siempre llevan la fecha de hoy y se comparan contra la existencia en ese momento. | Un conteo con fecha pasada contaría como consumo las compras posteriores (lo detectó la revisión). | Captura las compras pendientes antes de contar. Si necesitas fechar conteos en el pasado, se puede, pero es más complejo. |
