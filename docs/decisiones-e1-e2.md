@@ -6,16 +6,18 @@ Cada decisión trae mi recomendación. Las que dicen **Confirmar** cambian el co
 
 ## E1 · Catálogos y compras (rama `feat/e1-catalogs-purchases`)
 
+**Estado (2026-11-15):** confirmadas D1, D2, D3, D5, D6, D7 y D8. Pendiente: D4.
+
 | # | Decisión | Por qué | Recomendación |
 |---|---|---|---|
-| D1 | **Confirmar.** Como compras siempre de contado (P3), quité también el estado de pago y el monto pagado. La compra solo guarda la forma de pago (efectivo, transferencia o tarjeta), que se puede corregir después. | Sin crédito, "pendiente" y "parcial" nunca se usarían. | Dejarlo así. Si algún día hay pagos diferidos, se agrega como cuentas por pagar. |
-| D2 | **Confirmar.** El catálogo inicial (ingredientes y proveedores de tu Excel) vive en un archivo privado que no se sube al repositorio. La API lo carga al arrancar solo si el catálogo está vacío. Hay un ejemplo público con datos ficticios. | El repositorio será público y no debe llevar nombres de proveedores. | Dejarlo así. |
-| D3 | **Confirmar.** Categorías asignadas en el catálogo inicial: rellenos (piña, fresa, cajeta, crema pastelera, crema de avellana), decoración (ajonjolí, coco rayado, nuez granillo, granillos) e ingrediente para el resto. Incluí "Huevo" (pieza), que estaba en la plantilla de conteo. Leche y vainilla en litros. | Lo deduje de los nombres; no venía en el Excel. | Revísalo en Compras → Ingredientes y corrige lo que no cuadre. Se puede editar. |
+| D1 ✔ | **Confirmada.** Como compras siempre de contado (P3), quité también el estado de pago y el monto pagado. La compra solo guarda la forma de pago (efectivo, transferencia o tarjeta), que se puede corregir después. | Sin crédito, "pendiente" y "parcial" nunca se usarían. | Dejarlo así. Si algún día hay pagos diferidos, se agrega como cuentas por pagar. |
+| D2 ✔ | **Confirmada.** El catálogo inicial (ingredientes y proveedores de tu Excel) vive en un archivo privado que no se sube al repositorio. La API lo carga al arrancar solo si el catálogo está vacío. Hay un ejemplo público con datos ficticios. | El repositorio será público y no debe llevar nombres de proveedores. | Dejarlo así. |
+| D3 ✔ | **Confirmada.** Categorías asignadas en el catálogo inicial: rellenos (piña, fresa, cajeta, crema pastelera, crema de avellana), decoración (ajonjolí, coco rayado, nuez granillo, granillos) e ingrediente para el resto. Incluí "Huevo" (pieza), que estaba en la plantilla de conteo. Leche y vainilla en litros. | Lo deduje de los nombres; no venía en el Excel. | Revísalo en Compras → Ingredientes y corrige lo que no cuadre. Se puede editar. |
 | D4 | La advertencia de precio salta con un cambio **de 30% o más** (no "más de 30%"). | Lo más cercano a "30% más alto o más bajo". | Dejarlo así. |
-| D5 | Al capturar, la pantalla calcula los kg y el costo por kg solo para mostrarlos. Las advertencias aparecen al tocar Guardar, en un cuadro para confirmar. No se llama a `preview` mientras escribes. | Ahorra datos móviles; el servidor recalcula todo de cualquier forma. | Dejarlo así. |
-| D6 | "¿Guardar esta presentación?" es una casilla por renglón, desmarcada por defecto. | Evita llenar el catálogo de presentaciones de una sola vez. | Dejarlo así. |
-| D7 | Límites para atrapar errores de dedo: importe máximo $1,000,000 por renglón, cantidad máxima 100,000 y mínimo 1 g, 1 ml o 0.001 pieza. Los decimales van con punto; si escribes coma, la pantalla la convierte. | Evitan errores de base de datos y cifras absurdas. | Dejarlo así. |
-| D8 | El folio (`C-000001`) es consecutivo, pero puede saltarse un número si un guardado falla a medias. | Es como funciona la secuencia de PostgreSQL; evitarlo exige bloquear toda la tabla. | Aceptarlo. |
+| D5 ✔ | Al capturar, la pantalla calcula los kg y el costo por kg solo para mostrarlos. Las advertencias aparecen al tocar Guardar, en un cuadro para confirmar. No se llama a `preview` mientras escribes. | Ahorra datos móviles; el servidor recalcula todo de cualquier forma. | Dejarlo así. |
+| D6 ✔ | "¿Guardar esta presentación?" es una casilla por renglón, desmarcada por defecto. | Evita llenar el catálogo de presentaciones de una sola vez. | Dejarlo así. |
+| D7 ✔ | Límites para atrapar errores de dedo: importe máximo $1,000,000 por renglón, cantidad máxima 100,000 y mínimo 1 g, 1 ml o 0.001 pieza. Los decimales van con punto; si escribes coma, la pantalla la convierte. | Evitan errores de base de datos y cifras absurdas. | Dejarlo así. |
+| D8 ✔ | El folio (`C-000001`) es consecutivo, pero puede saltarse un número si un guardado falla a medias. | Es como funciona la secuencia de PostgreSQL; evitarlo exige bloquear toda la tabla. | Aceptarlo. |
 
 ## E2 · Inventario (rama `feat/e2-inventory`, sale de E1)
 
