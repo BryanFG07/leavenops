@@ -1,6 +1,6 @@
 # E3 · Productos, ventas y caja
 
-Fecha: 2026-11-16 · Estado: **diseño con respuestas P1–P11**; faltan P12 y P13. No hay código de E3 todavía.
+Fecha: 2026-11-16 · Estado: **diseño completo, pendiente de aprobación** (P1–P13 respondidas). No hay código de E3 todavía.
 
 Basado en `docs/propuesta-diseno.md` (secciones 1, 2.2, 3, 4.1, 5.6, 6.2 y 10). Las preguntas de la sección 12 necesitan tu respuesta antes de programar.
 
@@ -32,6 +32,7 @@ Registrar cada venta en el celular en segundos, saber cuánto se vendió (por d�
 - Pago con tarjeta: no hay terminal (fuera del MVP).
 - Factura electrónica (CFDI).
 - Modo sin internet (ver pregunta P7).
+- Lista o agenda de **encargos pendientes** (pedidos para hoy o mañana con fecha de entrega): idea para después. En E3 un encargo se registra como venta normal con Mayoreo al entregarlo y cobrarlo (P13).
 
 ## 3. Decisiones ya tomadas (propuesta de diseño)
 
@@ -170,6 +171,7 @@ El navegador muestra el total al instante, pero el backend **vuelve a calcular t
 - Al vender, un interruptor **"Mayoreo"** marca toda la venta. Con el interruptor encendido, **todos los renglones** usan el precio de mayoreo; los productos sin precio de mayoreo se cobran a su precio normal.
 - No hay mínimo de piezas (puede ser 1) ni cambio automático por cantidad: solo cuenta el interruptor.
 - El precio normal no cambia. El mayoreo es para **pedidos**, no para clientes de mostrador.
+- Los pedidos son encargos para el mismo día o el siguiente y se pagan **completos al entregarse** (sin anticipo). Se registran como una venta normal, con Mayoreo encendido, en el momento de entregar y cobrar.
 - Las ventas de mayoreo quedan identificadas en la lista, el detalle, las consultas y los reportes. Se pueden filtrar.
 - El backend decide el precio de cada renglón según la marca y los precios vigentes; nunca usa el precio que manda el teléfono.
 
@@ -220,7 +222,7 @@ diferencia        = efectivo_contado − efectivo_esperado
 | Ver ventas del día de su caja | Sí | Sí |
 | Cancelar una venta de la caja abierta | Sí | Sí, con motivo (P4) |
 | Cancelar una venta de una caja cerrada | Sí | No |
-| Marcar una venta como Mayoreo | Sí | Ver P12 (recomendado: sí) |
+| Marcar una venta como Mayoreo | Sí | Sí (P12) |
 | Productos, categorías y precios | Sí | No |
 | Consultas de días anteriores y reportes | Sí | No |
 | Ver costos, compras, inventario, gastos | Sí | No |
@@ -337,11 +339,12 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 | P9 | Referencia de transferencia. | **Campo opcional.** |
 | P10 | Caja diaria. | **Una caja por día.** La puede abrir y cerrar el cajero o el administrador. |
 | P11 | Mayoreo. | **Marca manual (opción C).** Cada producto tiene un precio de mayoreo opcional. Un interruptor "Mayoreo" en la venta aplica ese precio a todos los renglones, sin mínimo de piezas. Solo para pedidos; las ventas de mayoreo se identifican en consultas y reportes. Ver 5.1.1. |
+| P12 | ¿El cajero puede marcar Mayoreo? | **Sí.** |
+| P13 | ¿Qué son los pedidos? | **Encargos para el mismo día o el siguiente, pagados completos al entregarse, sin anticipo.** En E3 se registran como venta con Mayoreo al entregar y cobrar. La agenda de encargos pendientes queda para después. |
 
-### Pendiente de definir
+## 13. Estimación
 
-| # | Pregunta | Mi recomendación |
-|---|---|---|
-| P12 | ¿El cajero puede marcar una venta como Mayoreo? | **Sí**: los pedidos también los atiende el cajero. Las ventas de mayoreo quedan identificadas y las revisas en las consultas. |
-| P13 | "Pedidos": ¿son solo ventas grandes que se cobran en el momento, o también encargos para otro día con anticipo? | En E3 solo la venta en el momento marcada como Mayoreo. Los encargos con fecha de entrega y anticipo serían una función aparte, después. |
-
+E3 completo (backend, pantallas y pruebas) en **3 entregas**:
+1. Productos y precios: categorías, productos, precio normal y de mayoreo, cambio de precio individual y por categoría, historial.
+2. Caja y venta: abrir caja, pantalla de venta con interruptor Mayoreo, cobro (efectivo, transferencia, mixto), ventas del día.
+3. Cancelaciones, retiros y depósitos, corte de caja a ciegas y consultas (separando mayoreo y mostrador).
