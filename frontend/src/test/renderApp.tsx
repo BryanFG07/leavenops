@@ -25,7 +25,8 @@ export function stubApi(handlers: Record<string, Handler>) {
     const prefixKey = Object.keys(handlers).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))
     const handler = handlers[key] ?? (prefixKey ? handlers[prefixKey] : undefined)
     const result = handler ? handler(init) : { status: 404, body: { error: 'not_stubbed' } }
-    return new Response(result.body === undefined ? '' : JSON.stringify(result.body), { status: result.status })
+    const body = result.body === undefined || result.status === 204 ? null : JSON.stringify(result.body)
+    return new Response(body, { status: result.status })
   }) as typeof fetch
   return calls
 }

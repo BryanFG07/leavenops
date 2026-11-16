@@ -8,6 +8,8 @@ import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
 import { StockPage } from './inventory/StockPage'
 import { ProductsPage } from './sales/ProductsPage'
+import { SellPage } from './sales/SellPage'
+import { SaleDetailPage, TodaySalesPage } from './sales/TodaySalesPage'
 import { NewPurchasePage } from './purchasing/NewPurchasePage'
 import { PurchaseDetailPage } from './purchasing/PurchaseDetailPage'
 import { PurchasesPage } from './purchasing/PurchasesPage'
@@ -30,7 +32,10 @@ export const routes = [
       {
         path: 'ventas',
         children: [
-          { index: true, element: <ComingSoonPage title="Ventas" /> },
+          { index: true, element: <SellPage /> },
+          { path: 'hoy', element: <TodaySalesPage /> },
+          { path: 'hoy/:id', element: <SaleDetailPage /> },
+          { path: 'caja', element: <ComingSoonPage title="Caja" /> },
           { path: 'productos', element: <RequireAuth role="admin"><ProductsPage /></RequireAuth> },
         ],
       },

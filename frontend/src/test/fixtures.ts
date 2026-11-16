@@ -50,3 +50,5 @@ export const flourSack = {
   isBulk: false,
   isActive: true,
 }
+
+export const cashierUser = { ...adminUser, id: '0192f3a1-7c4e-7b2a-9f1d-3e8c5a6b2d11', name: 'Luis', email: 'cajero@leavenops.local', role: 'cashier' }

@@ -768,6 +768,155 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.CashMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CashSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cash_session_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cash_movements");
+
+                    b.HasIndex("CashSessionId")
+                        .HasDatabaseName("ix_cash_movements_cash_session_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_cash_movements_created_by_id");
+
+                    b.ToTable("cash_movements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cash_movements_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_cash_movements_type", "type IN ('withdrawal', 'deposit')");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.CashSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date")
+                        .HasColumnName("business_date");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_id");
+
+                    b.Property<decimal?>("CountedCash")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("counted_cash");
+
+                    b.Property<decimal?>("Difference")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("difference");
+
+                    b.Property<decimal?>("ExpectedCash")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("expected_cash");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Number"));
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OpenedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by_id");
+
+                    b.Property<decimal>("OpeningAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("opening_amount");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cash_sessions");
+
+                    b.HasIndex("BusinessDate")
+                        .HasDatabaseName("ix_cash_sessions_business_date");
+
+                    b.HasIndex("ClosedById")
+                        .HasDatabaseName("ix_cash_sessions_closed_by_id");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cash_sessions_number");
+
+                    b.HasIndex("OpenedById")
+                        .HasDatabaseName("ix_cash_sessions_opened_by_id");
+
+                    b.HasIndex("Status")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cash_sessions_single_open")
+                        .HasFilter("status = 'open'");
+
+                    b.ToTable("cash_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cash_sessions_closed", "(status = 'closed') = (closed_at IS NOT NULL AND closed_by_id IS NOT NULL AND expected_cash IS NOT NULL AND counted_cash IS NOT NULL AND difference IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_cash_sessions_counted_cash", "counted_cash IS NULL OR counted_cash >= 0");
+
+                            t.HasCheckConstraint("ck_cash_sessions_opening_amount", "opening_amount >= 0");
+
+                            t.HasCheckConstraint("ck_cash_sessions_status", "status IN ('open', 'closed')");
+                        });
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Sales.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -921,6 +1070,234 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                             t.HasCheckConstraint("ck_product_prices_price", "(price_type = 'retail' AND price > 0) OR (price_type = 'wholesale' AND (price IS NULL OR price > 0))");
 
                             t.HasCheckConstraint("ck_product_prices_type", "price_type IN ('retail', 'wholesale')");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.Sale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date")
+                        .HasColumnName("business_date");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_id");
+
+                    b.Property<Guid>("CashSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cash_session_id");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("discount");
+
+                    b.Property<string>("DiscountReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("discount_reason");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<bool>("IsWholesale")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_wholesale");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Number"));
+
+                    b.Property<DateTime>("SoldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sold_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("total");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sales");
+
+                    b.HasIndex("BusinessDate")
+                        .HasDatabaseName("ix_sales_business_date");
+
+                    b.HasIndex("CancelledById")
+                        .HasDatabaseName("ix_sales_cancelled_by_id");
+
+                    b.HasIndex("CashSessionId")
+                        .HasDatabaseName("ix_sales_cash_session_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_sales_created_by_id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_idempotency_key");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_number");
+
+                    b.ToTable("sales", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_amounts", "subtotal > 0 AND discount >= 0 AND discount < subtotal AND total = subtotal - discount");
+
+                            t.HasCheckConstraint("ck_sales_cancellation", "(status = 'cancelled') = (cancelled_at IS NOT NULL AND cancelled_by_id IS NOT NULL AND cancel_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_sales_discount_reason", "discount = 0 OR discount_reason IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_sales_status", "status IN ('confirmed', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.SaleItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_number");
+
+                    b.Property<string>("PriceType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("price_type");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("product_name");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sale_items");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_sale_items_product_id");
+
+                    b.HasIndex("SaleId", "LineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sale_items_sale_id_line_number");
+
+                    b.ToTable("sale_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_items_price", "unit_price > 0 AND amount = unit_price * quantity");
+
+                            t.HasCheckConstraint("ck_sale_items_price_type", "price_type IN ('retail', 'wholesale')");
+
+                            t.HasCheckConstraint("ck_sale_items_quantity", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.SalePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal?>("Change")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("change");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("method");
+
+                    b.Property<decimal?>("Received")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("received");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("reference");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sale_payments");
+
+                    b.HasIndex("SaleId", "Method")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sale_payments_sale_id_method");
+
+                    b.ToTable("sale_payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_payments_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_sale_payments_cash", "(method = 'cash' AND reference IS NULL AND (received IS NULL OR (received >= amount AND change = received - amount))) OR (method = 'transfer' AND received IS NULL AND change IS NULL)");
+
+                            t.HasCheckConstraint("ck_sale_payments_method", "method IN ('cash', 'transfer')");
                         });
                 });
 
@@ -1080,6 +1457,45 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Unit");
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.CashMovement", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Sales.CashSession", null)
+                        .WithMany()
+                        .HasForeignKey("CashSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_movements_cash_sessions_cash_session_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_movements_users_created_by_id");
+
+                    b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.CashSession", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "ClosedBy")
+                        .WithMany()
+                        .HasForeignKey("ClosedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_cash_sessions_users_closed_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "OpenedBy")
+                        .WithMany()
+                        .HasForeignKey("OpenedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_sessions_users_opened_by_id");
+
+                    b.Navigation("ClosedBy");
+
+                    b.Navigation("OpenedBy");
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Sales.Product", b =>
                 {
                     b.HasOne("LeavenOps.Api.Modules.Sales.ProductCategory", "Category")
@@ -1111,6 +1527,60 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.Sale", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CancelledBy")
+                        .WithMany()
+                        .HasForeignKey("CancelledById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_sales_users_cancelled_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Sales.CashSession", null)
+                        .WithMany()
+                        .HasForeignKey("CashSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sales_cash_sessions_cash_session_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sales_users_created_by_id");
+
+                    b.Navigation("CancelledBy");
+
+                    b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.SaleItem", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Sales.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_items_products_product_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Sales.Sale", null)
+                        .WithMany("Items")
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_items_sales_sale_id");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.SalePayment", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Sales.Sale", null)
+                        .WithMany("Payments")
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_payments_sales_sale_id");
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCount", b =>
                 {
                     b.Navigation("Items");
@@ -1119,6 +1589,13 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
             modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Sales.Sale", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("Payments");
                 });
 #pragma warning restore 612, 618
         }

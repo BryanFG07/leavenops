@@ -1,6 +1,7 @@
 // The API sends money, costs and quantities as strings; these helpers only format them for display.
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 const quantity = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 })
+const time = new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Monterrey' })
 const longDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 export function toNumber(value: string | number | null | undefined): number {
@@ -43,4 +44,9 @@ const unitLabels: Record<string, string> = { kg: 'kg', g: 'g', l: 'L', ml: 'ml',
 
 export function unitLabel(code: string): string {
   return unitLabels[code] ?? code
+}
+
+// Time of day of a UTC timestamp, in the business time zone.
+export function formatTime(value: string | null | undefined): string {
+  return value ? time.format(new Date(value)) : '—'
 }

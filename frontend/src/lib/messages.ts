@@ -42,6 +42,14 @@ const errorMessages: Record<string, string> = {
   count_needs_items: 'Captura al menos un ingrediente.',
   invalid_type: 'Elige el tipo.',
   must_be_today: 'Los conteos periódicos se registran con la fecha de hoy.',
+  no_open_cash_session: 'Abre la caja primero.',
+  cash_session_open: 'Ya hay una caja abierta.',
+  cash_session_outdated: 'La caja abierta es de otro día. Haz el corte antes de vender.',
+  discount_too_high: 'El descuento debe ser menor que el subtotal.',
+  payments_mismatch: 'Los pagos no suman el total.',
+  received_too_low: 'El efectivo recibido no alcanza.',
+  duplicate_payment_method: 'Esa forma de pago está repetida.',
+  product_inactive: 'Ese producto está desactivado.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 

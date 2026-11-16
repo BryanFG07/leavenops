@@ -25,7 +25,7 @@ public class ProductsTests(ApiFactory factory)
         Assert.Equal((Shared.Text.NameKey.Clean(name), 14.5m, 12m, category.Name), (product.Name, product.Price, product.WholesalePrice, product.CategoryName));
         Assert.Equal(1, product.SortOrder);
         Assert.Equal([PriceType.Wholesale, PriceType.Retail], history!.Select(h => h.Type).Order().Reverse());
-        Assert.All(history, h => Assert.Equal("Admin", h.ChangedByName));
+        Assert.All(history!, h => Assert.Equal("Admin", h.ChangedByName));
     }
 
     [Fact]
