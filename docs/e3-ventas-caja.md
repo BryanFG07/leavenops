@@ -1,6 +1,6 @@
 # E3 · Productos, ventas y caja
 
-Fecha: 2026-11-16 · Estado: **diseño con respuestas P1–P10**; falta definir P11 (mayoreo). No hay código de E3 todavía.
+Fecha: 2026-11-16 · Estado: **diseño con respuestas P1–P11**; faltan P12 y P13. No hay código de E3 todavía.
 
 Basado en `docs/propuesta-diseno.md` (secciones 1, 2.2, 3, 4.1, 5.6, 6.2 y 10). Las preguntas de la sección 12 necesitan tu respuesta antes de programar.
 
@@ -16,6 +16,7 @@ Registrar cada venta en el celular en segundos, saber cuánto se vendió (por d�
 - Categorías de producto (pan dulce, pan blanco, pastelitos, cafetería…).
 - Productos con precio editable e **historial de precios**.
 - Cambio de precio de toda una categoría en un paso.
+- **Precio de mayoreo** opcional por producto y ventas marcadas como "Mayoreo" (P11).
 - Apertura de caja con fondo inicial.
 - Pantalla de venta para celular: tocar productos, cantidades, total y cobro.
 - Pago en efectivo (con cambio), transferencia o mixto.
@@ -67,6 +68,7 @@ Dinero: `numeric(12,2)`. Todas las tablas tienen `id uuid`, `created_at` y `crea
 | name | text, único sin mayúsculas ni acentos | "Concha" |
 | category_id | uuid → product_categories | |
 | current_price | numeric(12,2) | Copia del último precio vigente. |
+| wholesale_price | numeric(12,2), opcional | Precio de mayoreo vigente. Si está vacío, en mayoreo se cobra el precio normal. |
 | sale_unit | text | `piece`, `package`, `cup` (pieza, paquete, vaso). |
 | sort_order | int | Orden dentro de su categoría. |
 | is_active | bool | |
@@ -76,7 +78,8 @@ Dinero: `numeric(12,2)`. Todas las tablas tienen `id uuid`, `created_at` y `crea
 | Columna | Tipo | Notas |
 |---|---|---|
 | product_id | uuid → products | |
-| price | numeric(12,2) | `> 0` |
+| price_type | text | `retail` (normal) o `wholesale` (mayoreo). |
+| price | numeric(12,2), opcional | `> 0`. Vacío en `wholesale` = se quitó el precio de mayoreo. |
 | effective_from | timestamptz | Desde cuándo aplica. |
 | created_by | uuid → users | Quién lo cambió. |
 
@@ -113,6 +116,7 @@ Dinero: `numeric(12,2)`. Todas las tablas tienen `id uuid`, `created_at` y `crea
 | sold_at | timestamptz | |
 | business_date | date | Fecha de operación de la caja. |
 | subtotal | numeric(12,2) | Σ renglones. |
+| is_wholesale | bool | Venta marcada como **Mayoreo** (P11). |
 | discount, discount_reason | numeric(12,2), text | Motivo obligatorio si hay descuento. |
 | total | numeric(12,2) | `subtotal − discount`, **lo calcula el backend**. |
 | status | text | `confirmed` o `cancelled`. |
@@ -126,7 +130,8 @@ Dinero: `numeric(12,2)`. Todas las tablas tienen `id uuid`, `created_at` y `crea
 | sale_id, line_number | | |
 | product_id | uuid → products | |
 | product_name | text | **Copia** del nombre cobrado. |
-| unit_price | numeric(12,2) | **Copia** del precio vigente al vender. |
+| unit_price | numeric(12,2) | **Copia** del precio cobrado: de mayoreo si la venta es de mayoreo y el producto lo tiene; si no, el normal. |
+| price_type | text | `retail` o `wholesale`: cuál precio se cobró en este renglón. |
 | quantity | int | Piezas, paquetes o vasos (ver P8). |
 | amount | numeric(12,2) | `unit_price × quantity`. |
 
@@ -158,6 +163,15 @@ cambio         = recibido − parte_en_efectivo  (recibido ≥ parte en efectivo
 ```
 
 El navegador muestra el total al instante, pero el backend **vuelve a calcular todo con los precios vigentes** y no confía en lo que manda el teléfono.
+
+### 5.1.1 Mayoreo (P11)
+
+- Cada producto puede tener un **precio de mayoreo** además del normal. Es opcional.
+- Al vender, un interruptor **"Mayoreo"** marca toda la venta. Con el interruptor encendido, **todos los renglones** usan el precio de mayoreo; los productos sin precio de mayoreo se cobran a su precio normal.
+- No hay mínimo de piezas (puede ser 1) ni cambio automático por cantidad: solo cuenta el interruptor.
+- El precio normal no cambia. El mayoreo es para **pedidos**, no para clientes de mostrador.
+- Las ventas de mayoreo quedan identificadas en la lista, el detalle, las consultas y los reportes. Se pueden filtrar.
+- El backend decide el precio de cada renglón según la marca y los precios vigentes; nunca usa el precio que manda el teléfono.
 
 ### 5.2 Validaciones
 
@@ -192,7 +206,7 @@ diferencia        = efectivo_contado − efectivo_esperado
 
 ### 5.5 Precios
 
-- Cambiar un precio inserta un renglón en el historial y actualiza `current_price`. Las ventas pasadas no cambian.
+- Cambiar un precio (normal o de mayoreo) inserta un renglón en el historial y actualiza el precio vigente. Las ventas pasadas no cambian.
 - "Cambiar precio de toda la categoría" actualiza todos los productos activos de esa categoría en un paso (cada uno con su renglón de historial).
 
 ---
@@ -206,6 +220,7 @@ diferencia        = efectivo_contado − efectivo_esperado
 | Ver ventas del día de su caja | Sí | Sí |
 | Cancelar una venta de la caja abierta | Sí | Sí, con motivo (P4) |
 | Cancelar una venta de una caja cerrada | Sí | No |
+| Marcar una venta como Mayoreo | Sí | Ver P12 (recomendado: sí) |
 | Productos, categorías y precios | Sí | No |
 | Consultas de días anteriores y reportes | Sí | No |
 | Ver costos, compras, inventario, gastos | Sí | No |
@@ -219,7 +234,7 @@ diferencia        = efectivo_contado − efectivo_esperado
 | `GET /api/product-categories` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Lectura: ambos. Cambios: admin | Categorías |
 | `GET /api/products?categoryId=&active=` | Ambos | Productos con precio vigente |
 | `POST /api/products` · `PUT /{id}` · `PATCH /{id}/active` | Admin | Alta y edición |
-| `POST /api/products/{id}/price` | Admin | Cambia precio (historial) |
+| `POST /api/products/{id}/price` | Admin | Cambia precio normal o de mayoreo (historial) |
 | `POST /api/product-categories/{id}/price` | Admin | Cambia precio de toda la categoría |
 | `GET /api/products/{id}/price-history` | Admin | Historial de precios |
 | `GET /api/cash-sessions/current` | Ambos | Caja abierta (o ninguna) con sus totales |
@@ -228,9 +243,9 @@ diferencia        = efectivo_contado − efectivo_esperado
 | `POST /api/cash-sessions/{id}/close` | Ambos | Corte: efectivo contado y nota |
 | `GET /api/cash-sessions?from=&to=` · `GET /{id}` | Admin | Historial de cortes |
 | `POST /api/sales` | Ambos | Registra la venta (idempotente) |
-| `GET /api/sales?date=&productId=&method=&status=` · `GET /{id}` | Ambos (cajero: solo su caja abierta) | Lista y detalle |
+| `GET /api/sales?date=&productId=&method=&status=&wholesale=` · `GET /{id}` | Ambos (cajero: solo su caja abierta) | Lista y detalle |
 | `POST /api/sales/{id}/cancel` | Ver permisos | Cancela con motivo |
-| `GET /api/reports/sales?from=&to=&groupBy=day|product|method` | Admin | Consultas |
+| `GET /api/reports/sales?from=&to=&groupBy=day|product|method&wholesale=` | Admin | Consultas (separando mayoreo y mostrador) |
 
 ---
 
@@ -247,6 +262,7 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 **8.2 Cobrar**
 - Botones grandes: **Efectivo**, **Transferencia**, **Mixto**.
 - Efectivo: botones de billetes rápidos ($50, $100, $200, $500, exacto) y el **cambio** calculado en grande.
+- Interruptor **Mayoreo**: al encenderlo, los precios del ticket cambian a los de mayoreo y el total se recalcula.
 - Descuento opcional (monto y motivo).
 - "Confirmar" guarda la venta y deja la pantalla lista para la siguiente.
 
@@ -261,10 +277,10 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 
 **8.5 Productos** (administrador)
 - Categorías con su orden y productos con precio vigente.
-- Cambiar precio de un producto o de toda la categoría; historial de precios.
+- Cambiar precio de un producto (normal y de mayoreo) o de toda la categoría; historial de precios.
 
 **8.6 Consultas** (administrador)
-- Por rango de fechas: ventas por día, por producto (piezas e importe) y por forma de pago. Cortes de caja con su diferencia.
+- Por rango de fechas: ventas por día, por producto (piezas e importe) y por forma de pago, separando mayoreo y mostrador. Cortes de caja con su diferencia.
 
 ---
 
@@ -287,6 +303,7 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 **Cálculos**
 - 3 conchas a $X + 2 cafés a $Y → total correcto; descuento con motivo; descuento mayor al subtotal → rechazado.
 - Pago mixto: la suma debe ser igual al total; cambio = recibido − parte en efectivo.
+- Venta de mayoreo: usa el precio de mayoreo de cada producto y el normal donde no lo hay, desde 1 pieza.
 
 **API (PostgreSQL real)**
 - Sin caja abierta → no se puede vender. Solo una caja abierta a la vez.
@@ -319,16 +336,12 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 | P8 | Unidades de venta. | **Todo por pieza** (cantidades enteras). |
 | P9 | Referencia de transferencia. | **Campo opcional.** |
 | P10 | Caja diaria. | **Una caja por día.** La puede abrir y cerrar el cajero o el administrador. |
+| P11 | Mayoreo. | **Marca manual (opción C).** Cada producto tiene un precio de mayoreo opcional. Un interruptor "Mayoreo" en la venta aplica ese precio a todos los renglones, sin mínimo de piezas. Solo para pedidos; las ventas de mayoreo se identifican en consultas y reportes. Ver 5.1.1. |
 
 ### Pendiente de definir
 
-| # | Pregunta | Opciones | Mi recomendación |
-|---|---|---|---|
-| P11 | **Mayoreo:** los pedidos grandes se venden más barato. ¿Cómo se aplica el precio de mayoreo? | **A.** Cada producto tiene un precio de mayoreo que se aplica solo a partir de N piezas de ese producto (p. ej. desde 12 conchas). **B.** Se aplica según el total del pedido (p. ej. desde N piezas en total o desde cierto importe). **C.** Un botón "Mayoreo" que el cajero activa a mano y cambia los precios de esa venta. | **A**, porque es automática, no depende de que el cajero se acuerde y cada producto puede tener su propio mínimo. Falta saber los precios y mínimos reales. **Sin definir: no se programa hasta que lo confirmes.** |
+| # | Pregunta | Mi recomendación |
+|---|---|---|
+| P12 | ¿El cajero puede marcar una venta como Mayoreo? | **Sí**: los pedidos también los atiende el cajero. Las ventas de mayoreo quedan identificadas y las revisas en las consultas. |
+| P13 | "Pedidos": ¿son solo ventas grandes que se cobran en el momento, o también encargos para otro día con anticipo? | En E3 solo la venta en el momento marcada como Mayoreo. Los encargos con fecha de entrega y anticipo serían una función aparte, después. |
 
-## 13. Estimación
-
-E3 completo (backend, pantallas y pruebas) en **3 entregas**:
-1. Productos y precios: categorías, productos, cambio de precio individual y por categoría, historial.
-2. Caja y venta: abrir caja, pantalla de venta, cobro (efectivo, transferencia, mixto), ventas del día.
-3. Cancelaciones, retiros y depósitos, corte de caja y consultas.
