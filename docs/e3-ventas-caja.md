@@ -1,6 +1,6 @@
 # E3 · Productos, ventas y caja
 
-Fecha: 2026-11-15 · Estado: **diseño para aprobación** (no hay código de E3 todavía)
+Fecha: 2026-11-16 · Estado: **diseño con respuestas P1–P10**; falta definir P11 (mayoreo). No hay código de E3 todavía.
 
 Basado en `docs/propuesta-diseno.md` (secciones 1, 2.2, 3, 4.1, 5.6, 6.2 y 10). Las preguntas de la sección 12 necesitan tu respuesta antes de programar.
 
@@ -204,7 +204,7 @@ diferencia        = efectivo_contado − efectivo_esperado
 | Vender, cobrar | Sí | Sí |
 | Abrir caja, retiros y depósitos, corte | Sí | Sí |
 | Ver ventas del día de su caja | Sí | Sí |
-| Cancelar una venta de la caja abierta | Sí | Ver P4 |
+| Cancelar una venta de la caja abierta | Sí | Sí, con motivo (P4) |
 | Cancelar una venta de una caja cerrada | Sí | No |
 | Productos, categorías y precios | Sí | No |
 | Consultas de días anteriores y reportes | Sí | No |
@@ -242,7 +242,7 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 - Arriba, pestañas por categoría. Abajo, una cuadrícula de botones grandes: nombre y precio.
 - Tocar un producto lo agrega; tocarlo otra vez suma uno. En el resumen, botones − y + por renglón.
 - Barra fija abajo: número de piezas, total y botón **Cobrar**.
-- Si no hay caja abierta, en lugar de la cuadrícula aparece **"Abrir caja"** con el fondo inicial.
+- Si no hay caja abierta, en lugar de la cuadrícula aparece **"Abrir caja"**, con el campo del fondo inicial vacío (P3).
 
 **8.2 Cobrar**
 - Botones grandes: **Efectivo**, **Transferencia**, **Mixto**.
@@ -257,7 +257,7 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 **8.4 Caja**
 - Fondo, ventas en efectivo, transferencias, retiros y depósitos de la caja abierta.
 - Botones "Registrar retiro" y "Registrar ingreso".
-- **Corte**: capturas el efectivo contado y ves la diferencia (ver P6).
+- **Corte a ciegas** (P6): primero capturas el efectivo contado y después ves el esperado y la diferencia.
 
 **8.5 Productos** (administrador)
 - Categorías con su orden y productos con precio vigente.
@@ -278,7 +278,7 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 
 ## 10. Datos iniciales
 
-- Las categorías y productos con sus precios **no se inventan**: se cargan desde un archivo privado, como el catálogo de ingredientes (ver P1), o los das de alta tú en la pantalla de Productos.
+- No hay datos iniciales de productos (P1): las categorías, los productos y sus precios los das de alta tú en la pantalla de Productos. Nada se inventa.
 
 ---
 
@@ -305,20 +305,26 @@ Menú **Ventas** (para ambos roles) y **Productos** (solo administrador).
 
 ---
 
-## 12. Preguntas antes de programar
+## 12. Respuestas (2026-11-16)
 
-| # | Pregunta | Mi recomendación |
+| # | Pregunta | Respuesta |
 |---|---|---|
-| P1 | Lista de categorías, productos y precios actuales. | Me la pasas (o una foto de la lista) y la cargo desde un archivo privado, sin subirla al repositorio. |
-| P2 | Café: ¿qué tamaños o variantes vendes y a qué precio? | Un producto por tamaño (p. ej. "Café chico", "Café grande"); sin variantes por ahora. |
-| P3 | Fondo de caja: ¿siempre es el mismo monto? | Se captura al abrir, prellenado con el del día anterior. |
-| P4 | ¿El cajero puede cancelar ventas de la caja abierta? | Sí, con motivo, solo de su caja abierta; las de días cerrados, solo tú. |
-| P5 | ¿El cajero puede hacer descuentos? | Sí, con motivo obligatorio, y tú los ves en las consultas. Si prefieres, solo el administrador. |
-| P6 | Corte "a ciegas": ¿el cajero cuenta el efectivo **sin** ver cuánto debería haber? | Sí: primero captura lo contado y después ve la diferencia. Evita que "ajuste" el conteo. |
-| P7 | Si se cae el internet, ¿cómo se vende? | Anotar en papel y capturarlo al volver la señal, en la caja de ese día. Sin modo sin conexión (es caro de construir). |
-| P8 | ¿Todo se vende por pieza, paquete o vaso (cantidades enteras)? ¿Algo por kilo? | Solo cantidades enteras. Si hay algo por kilo, se agrega. |
-| P9 | Transferencias: ¿quieres capturar una referencia (últimos dígitos o nombre)? | Campo opcional, para comparar con el banco al hacer el corte. |
-| P10 | ¿Quién abre y cierra la caja normalmente, y es una sola caja al día? | Una caja por día; la abre y la cierra quien esté en el mostrador. |
+| P1 | Lista de categorías, productos y precios. | **Los capturas tú** en la pantalla de Productos. No hay datos iniciales de productos. |
+| P2 | Café: tamaños y precios. | **Un solo tamaño por tipo de café** por ahora. Cada tamaño es un producto, así que agregar más después no cambia nada. |
+| P3 | Fondo de caja. | **Varía cada día**: se captura al abrir la caja, con el campo vacío (sin prellenar). |
+| P4 | ¿El cajero cancela ventas? | **Sí**, con motivo, solo de la caja abierta. Las de días cerrados, solo el administrador. |
+| P5 | ¿El cajero da descuentos? | **Sí**, con motivo obligatorio. |
+| P6 | Corte a ciegas. | **Sí**: primero captura lo contado y después ve la diferencia. |
+| P7 | Sin internet. | Se anota en papel y se captura al volver la señal. **Sin modo sin conexión.** |
+| P8 | Unidades de venta. | **Todo por pieza** (cantidades enteras). |
+| P9 | Referencia de transferencia. | **Campo opcional.** |
+| P10 | Caja diaria. | **Una caja por día.** La puede abrir y cerrar el cajero o el administrador. |
+
+### Pendiente de definir
+
+| # | Pregunta | Opciones | Mi recomendación |
+|---|---|---|---|
+| P11 | **Mayoreo:** los pedidos grandes se venden más barato. ¿Cómo se aplica el precio de mayoreo? | **A.** Cada producto tiene un precio de mayoreo que se aplica solo a partir de N piezas de ese producto (p. ej. desde 12 conchas). **B.** Se aplica según el total del pedido (p. ej. desde N piezas en total o desde cierto importe). **C.** Un botón "Mayoreo" que el cajero activa a mano y cambia los precios de esa venta. | **A**, porque es automática, no depende de que el cajero se acuerde y cada producto puede tener su propio mínimo. Falta saber los precios y mínimos reales. **Sin definir: no se programa hasta que lo confirmes.** |
 
 ## 13. Estimación
 
