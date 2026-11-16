@@ -7,6 +7,7 @@ import { CountDetailPage, CountsPage } from './inventory/CountsPage'
 import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
 import { StockPage } from './inventory/StockPage'
+import { ProductsPage } from './sales/ProductsPage'
 import { NewPurchasePage } from './purchasing/NewPurchasePage'
 import { PurchaseDetailPage } from './purchasing/PurchaseDetailPage'
 import { PurchasesPage } from './purchasing/PurchasesPage'
@@ -26,7 +27,13 @@ export const routes = [
     ),
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'ventas', element: <ComingSoonPage title="Ventas" /> },
+      {
+        path: 'ventas',
+        children: [
+          { index: true, element: <ComingSoonPage title="Ventas" /> },
+          { path: 'productos', element: <RequireAuth role="admin"><ProductsPage /></RequireAuth> },
+        ],
+      },
       {
         path: 'compras',
         element: <RequireAuth role="admin"><Outlet /></RequireAuth>,

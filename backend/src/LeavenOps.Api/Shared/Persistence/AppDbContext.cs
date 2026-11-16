@@ -2,6 +2,7 @@ using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Modules.Catalog;
 using LeavenOps.Api.Modules.Inventory;
 using LeavenOps.Api.Modules.Purchasing;
+using LeavenOps.Api.Modules.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeavenOps.Api.Shared.Persistence;
@@ -18,6 +19,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<StockCount> StockCounts => Set<StockCount>();
     public DbSet<StockCountItem> StockCountItems => Set<StockCountItem>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductPrice> ProductPrices => Set<ProductPrice>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
