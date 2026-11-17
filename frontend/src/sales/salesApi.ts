@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import type { CashSession, RecordSaleInput, Sale, SaleSummary } from './types'
+import type { CashMovement, CashMovementType, CashSession, CashSessionDetail, RecordSaleInput, ReportGroupBy, Sale, SalesReport, SaleSummary } from './types'
 
 export const salesKeys = {
   currentSession: ['cash-sessions', 'current'] as const,
@@ -45,4 +45,75 @@ export function useSales() {
 
 export function useSale(id: string) {
   return useQuery({ queryKey: salesKeys.sale(id), queryFn: () => api<Sale>(`/api/sales/${id}`) })
+}
+
+function useInvalidateSales() {
+  const queryClient = useQueryClient()
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ['cash-sessions'] })
+    queryClient.invalidateQueries({ queryKey: salesKeys.sales })
+    queryClient.invalidateQueries({ queryKey: ['reports'] })
+  }
+}
+
+export function useCancelSale(id: string) {
+  const invalidate = useInvalidateSales()
+  return useMutation({
+    mutationFn: (reason: string) => api<Sale>(`/api/sales/${id}/cancel`, { method: 'POST', body: { reason } }),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCashMovements(sessionId: string | undefined) {
+  return useQuery({
+    queryKey: ['cash-sessions', sessionId, 'movements'],
+    queryFn: () => api<CashMovement[]>(`/api/cash-sessions/${sessionId}/movements`),
+    enabled: !!sessionId,
+  })
+}
+
+export function useAddCashMovement(sessionId: string) {
+  const invalidate = useInvalidateSales()
+  return useMutation({
+    mutationFn: (body: { type: CashMovementType; amount: string | null; reason: string }) =>
+      api<CashMovement>(`/api/cash-sessions/${sessionId}/movements`, { method: 'POST', body }),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCloseCashSession(sessionId: string) {
+  const invalidate = useInvalidateSales()
+  return useMutation({
+    mutationFn: (body: { countedCash: string | null; notes: string | null }) =>
+      api<CashSession>(`/api/cash-sessions/${sessionId}/close`, { method: 'POST', body }),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCashSessionNotes(sessionId: string) {
+  const invalidate = useInvalidateSales()
+  return useMutation({
+    mutationFn: (notes: string) => api<CashSession>(`/api/cash-sessions/${sessionId}/notes`, { method: 'PATCH', body: { notes } }),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCashSessions(from: string, to: string) {
+  return useQuery({
+    queryKey: ['cash-sessions', 'history', from, to],
+    queryFn: () => api<CashSession[]>(`/api/cash-sessions?from=${from}&to=${to}`),
+  })
+}
+
+export function useCashSessionDetail(id: string) {
+  return useQuery({ queryKey: ['cash-sessions', id, 'detail'], queryFn: () => api<CashSessionDetail>(`/api/cash-sessions/${id}`) })
+}
+
+export function useSalesReport(params: { from: string; to: string; groupBy: ReportGroupBy; wholesale: '' | 'true' | 'false' }) {
+  const query = new URLSearchParams({ from: params.from, to: params.to, groupBy: params.groupBy })
+  if (params.wholesale) query.set('wholesale', params.wholesale)
+  return useQuery({
+    queryKey: ['reports', 'sales', params],
+    queryFn: () => api<SalesReport>(`/api/reports/sales?${query}`),
+  })
 }

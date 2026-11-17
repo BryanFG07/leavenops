@@ -83,3 +83,31 @@ public record SaleSummaryResponse(
     int Pieces,
     List<string> Methods,
     string CreatedByName);
+
+public record CancelSaleRequest(string? Reason);
+
+public record CashMovementRequest(string? Type, decimal? Amount, string? Reason);
+
+public record CashMovementResponse(Guid Id, string Type, decimal Amount, string Reason, DateTime CreatedAt, string CreatedByName);
+
+public record CloseCashSessionRequest(decimal? CountedCash, string? Notes);
+
+public record CashSessionNotesRequest(string? Notes);
+
+// A sale cancelled after its register was closed: the closed count is not recalculated (section 5.3).
+public record LateCancellationResponse(Guid SaleId, string Folio, decimal Total, decimal CashAmount, DateTime CancelledAt, string CancelledByName, string Reason);
+
+public record CashSessionDetailResponse(CashSessionResponse Session, List<CashMovementResponse> Movements, List<LateCancellationResponse> LateCancellations);
+
+public record SalesReportRow(string Key, string Label, int SalesCount, int Pieces, decimal Amount, decimal RetailAmount, decimal WholesaleAmount);
+
+public record SalesReportResponse(
+    DateOnly From,
+    DateOnly To,
+    string GroupBy,
+    int SalesCount,
+    decimal Total,
+    decimal RetailTotal,
+    decimal WholesaleTotal,
+    int CancelledCount,
+    List<SalesReportRow> Rows);

@@ -100,3 +100,46 @@ export interface SaleSummary {
 }
 
 export const paymentMethodLabels: Record<PaymentMethod, string> = { cash: 'Efectivo', transfer: 'Transferencia' }
+
+export type CashMovementType = 'withdrawal' | 'deposit'
+
+export interface CashMovement {
+  id: string
+  type: CashMovementType
+  amount: string
+  reason: string
+  createdAt: string
+  createdByName: string
+}
+
+export interface LateCancellation {
+  saleId: string
+  folio: string
+  total: string
+  cashAmount: string
+  cancelledAt: string
+  cancelledByName: string
+  reason: string
+}
+
+export interface CashSessionDetail {
+  session: CashSession
+  movements: CashMovement[]
+  lateCancellations: LateCancellation[]
+}
+
+export type ReportGroupBy = 'day' | 'product' | 'method'
+
+export interface SalesReport {
+  from: string
+  to: string
+  groupBy: ReportGroupBy
+  salesCount: number
+  total: string
+  retailTotal: string
+  wholesaleTotal: string
+  cancelledCount: number
+  rows: { key: string; label: string; salesCount: number; pieces: number; amount: string; retailAmount: string; wholesaleAmount: string }[]
+}
+
+export const movementTypeLabels: Record<CashMovementType, string> = { withdrawal: 'Retiro', deposit: 'Ingreso' }

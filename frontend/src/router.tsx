@@ -7,7 +7,9 @@ import { CountDetailPage, CountsPage } from './inventory/CountsPage'
 import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
 import { StockPage } from './inventory/StockPage'
+import { CashPage } from './sales/CashPage'
 import { ProductsPage } from './sales/ProductsPage'
+import { CashSessionDetailPage, ReportsPage } from './sales/ReportsPage'
 import { SellPage } from './sales/SellPage'
 import { SaleDetailPage, TodaySalesPage } from './sales/TodaySalesPage'
 import { NewPurchasePage } from './purchasing/NewPurchasePage'
@@ -35,7 +37,7 @@ export const routes = [
           { index: true, element: <SellPage /> },
           { path: 'hoy', element: <TodaySalesPage /> },
           { path: 'hoy/:id', element: <SaleDetailPage /> },
-          { path: 'caja', element: <ComingSoonPage title="Caja" /> },
+          { path: 'caja', element: <CashPage /> },
           { path: 'productos', element: <RequireAuth role="admin"><ProductsPage /></RequireAuth> },
         ],
       },
@@ -63,7 +65,14 @@ export const routes = [
         ],
       },
       { path: 'gastos', element: <RequireAuth role="admin"><ComingSoonPage title="Gastos" /></RequireAuth> },
-      { path: 'reportes', element: <RequireAuth role="admin"><ComingSoonPage title="Reportes" /></RequireAuth> },
+      {
+        path: 'reportes',
+        element: <RequireAuth role="admin"><Outlet /></RequireAuth>,
+        children: [
+          { index: true, element: <ReportsPage /> },
+          { path: 'cortes/:id', element: <CashSessionDetailPage /> },
+        ],
+      },
       { path: 'usuarios', element: <RequireAuth role="admin"><UsersPage /></RequireAuth> },
       { path: '*', element: <ComingSoonPage title="Página no encontrada" /> },
     ],

@@ -1,7 +1,10 @@
+import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { Button } from '../components/Button'
+import { TextField } from '../components/Field'
 import { formatDate, formatMoney, formatTime } from '../lib/format'
-import { generalError } from '../lib/messages'
-import { useSale, useSales } from './salesApi'
+import { fieldError, generalError } from '../lib/messages'
+import { useCancelSale, useSale, useSales } from './salesApi'
 import { SalesTabs } from './SalesTabs'
 import { paymentMethodLabels, type SaleSummary } from './types'
 
@@ -106,9 +109,43 @@ export function SaleDetailPage() {
                 value={formatMoney(p.amount) + (p.received ? ` (recibido ${formatMoney(p.received)}, cambio ${formatMoney(p.change)})` : '')} />
             ))}
           </dl>
+
+          {sale.data.status === 'confirmed' && <CancelSale id={sale.data.id} />}
         </article>
       )}
     </div>
+  )
+}
+
+// Cancels the whole sale with a reason (P4), after an explicit confirmation.
+function CancelSale({ id }: { id: string }) {
+  const cancel = useCancelSale(id)
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (window.confirm('¿Cancelar esta venta? Deja de contar en las ventas y en la caja.')) cancel.mutate(reason)
+  }
+
+  if (!open) {
+    return (
+      <Button variant="ghost" className="mt-5 text-red-800" onClick={() => setOpen(true)}>Cancelar venta</Button>
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-5 space-y-3 rounded-xl bg-cream-50 p-4">
+      <TextField id="cancel-reason" label="Motivo de la cancelación" autoComplete="off" value={reason} maxLength={300}
+        onChange={(e) => setReason(e.target.value)} error={fieldError(cancel.error, 'reason')} />
+      {cancel.error && !fieldError(cancel.error, 'reason') && (
+        <p role="alert" className="text-sm text-red-800">{generalError(cancel.error)}</p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={cancel.isPending || reason.trim() === ''}>Confirmar cancelación</Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>No cancelar</Button>
+      </div>
+    </form>
   )
 }
 

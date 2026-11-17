@@ -137,6 +137,39 @@ public class SalesController(AppDbContext db, BusinessClock clock) : ControllerB
         return SaleResponse.From(sale);
     }
 
+    // POST /api/sales/{id}/cancel
+    // The whole sale, with a reason (P4). The cashier only cancels sales of the open register; the admin
+    // also cancels sales of closed ones, whose close-out is not recalculated (section 5.3).
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<ActionResult<SaleResponse>> Cancel(Guid id, CancelSaleRequest request)
+    {
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length == 0) ModelState.AddModelError("reason", "required");
+        else if (reason.Length > Sale.ReasonMaxLength) ModelState.AddModelError("reason", "too_long");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var sale = await db.Sales.FromSql($"SELECT * FROM sales WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync();
+        if (sale is null) return NotFound();
+
+        // Waits for a close-out in progress, so a cancellation is either counted in it or reported as late.
+        var session = await db.CashSessions
+            .FromSql($"SELECT * FROM cash_sessions WHERE id = {sale.CashSessionId} FOR UPDATE")
+            .SingleAsync();
+        if (!IsAdmin && session.Status != CashSessionStatus.Open) return Conflict(new { error = "cash_session_closed" });
+        if (sale.Status == SaleStatus.Cancelled) return Conflict(new { error = "already_cancelled" });
+
+        sale.Status = SaleStatus.Cancelled;
+        sale.CancelledAt = clock.UtcNow;
+        sale.CancelledById = AuthClaims.GetUserId(User)!.Value;
+        sale.CancelReason = reason;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        db.ChangeTracker.Clear();
+        return SaleResponse.From((await LoadAsync(id))!);
+    }
+
     private bool IsAdmin => User.IsInRole(UserRole.Admin);
 
     private async Task<bool> CanSeeAsync(Sale sale) => IsAdmin || sale.CashSessionId == await OpenSessionIdAsync();

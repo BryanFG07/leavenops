@@ -29,7 +29,7 @@ const errorMessages: Record<string, string> = {
   invalid_value: 'Escribe un número válido (usa punto para los decimales).',
   too_large: 'El valor es demasiado grande.',
   invalid_body: 'Revisa los datos capturados.',
-  already_cancelled: 'Esta compra ya estaba cancelada.',
+  already_cancelled: 'Ya estaba cancelada.',
   purchase_cancelled: 'Una compra cancelada no se puede corregir.',
   opening_exists: 'El conteo inicial ya se registró.',
   opening_required: 'Primero registra el conteo inicial.',
@@ -50,6 +50,9 @@ const errorMessages: Record<string, string> = {
   received_too_low: 'El efectivo recibido no alcanza.',
   duplicate_payment_method: 'Esa forma de pago está repetida.',
   product_inactive: 'Ese producto está desactivado.',
+  cash_session_closed: 'La caja ya se cerró.',
+  invalid_range: 'La fecha inicial debe ser anterior a la final.',
+  range_too_long: 'Elige un rango de máximo un año.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 
