@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
 import { formatDate, formatMoney, formatTime } from '../lib/format'
+import { toCents } from '../lib/money'
 import { fieldError, generalError } from '../lib/messages'
 import { useCancelSale, useSale, useSales } from './salesApi'
 import { SalesTabs } from './SalesTabs'
@@ -12,7 +13,7 @@ import { paymentMethodLabels, type SaleSummary } from './types'
 export function TodaySalesPage() {
   const sales = useSales()
   const confirmed = (sales.data ?? []).filter((s) => s.status === 'confirmed')
-  const total = confirmed.reduce((sum, s) => sum + Number(s.total), 0)
+  const total = confirmed.reduce((sum, s) => sum + toCents(s.total), 0) / 100
 
   return (
     <div>
@@ -46,7 +47,7 @@ function SaleRow({ sale }: { sale: SaleSummary }) {
             {sale.folio} <span className="font-normal text-coffee-500">· {formatTime(sale.soldAt)}</span>
           </p>
           <p className="text-sm text-coffee-600">
-            {sale.methods.map((m) => paymentMethodLabels[m]).join(' + ')} · {sale.pieces} pzas
+            {sale.methods.map((m) => paymentMethodLabels[m]).join(' + ')} · {sale.pieces} {sale.pieces === 1 ? 'pza' : 'pzas'}
             {sale.isWholesale && <span className="ml-2 rounded bg-coffee-100 px-1.5 text-xs font-semibold text-coffee-800">Mayoreo</span>}
             {cancelled && <span className="ml-2 text-xs font-semibold text-red-800">Cancelada</span>}
           </p>

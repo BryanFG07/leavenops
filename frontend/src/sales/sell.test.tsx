@@ -135,15 +135,30 @@ describe('sell', () => {
     expect(postedSale(calls)).toMatchObject({ discount: '4.00', discountReason: 'Pan del día anterior' })
   })
 
-  it('saves the sale once on a double tap', async () => {
-    const calls = stubApi({ ...base, 'POST /api/sales': () => ({ status: 201, body: savedSale }) })
+  it('saves the sale once on a double tap and retries with the same key', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => {}
+    let attempt = 0
+    const calls = stubApi({
+      ...base,
+      'POST /api/sales': () => {
+        attempt += 1
+        return attempt === 1 ? { status: 500, body: {} } : new Promise((resolve) => { release = resolve })
+      },
+    })
 
     renderApp('/ventas')
     await userEvent.click(await screen.findByRole('button', { name: /^Concha/ }))
     await userEvent.click(screen.getAllByRole('button', { name: 'Cobrar' })[0])
-    await userEvent.dblClick(screen.getByRole('button', { name: 'Confirmar $14.00' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar $14.00' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Algo salió mal')
+    const confirm = screen.getByRole('button', { name: 'Confirmar $14.00' })
+    await userEvent.dblClick(confirm)
+    release({ status: 201, body: savedSale })
 
-    expect(calls.filter((c) => c.key === 'POST /api/sales')).toHaveLength(1)
+    const posts = calls.filter((c) => c.key === 'POST /api/sales')
+    expect(posts).toHaveLength(2)
+    expect(JSON.parse(posts[1].init.body as string).idempotencyKey).toBe(JSON.parse(posts[0].init.body as string).idempotencyKey)
+    expect(await screen.findByRole('status')).toHaveTextContent('Venta V-000001 guardada')
   })
 
   it('lists the sales of the register, cancelled ones struck through', async () => {

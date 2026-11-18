@@ -53,6 +53,7 @@ const errorMessages: Record<string, string> = {
   cash_session_closed: 'La caja ya se cerró.',
   invalid_range: 'La fecha inicial debe ser anterior a la final.',
   range_too_long: 'Elige un rango de máximo un año.',
+  idempotency_key_used: 'Esa venta ya se registró en otra caja.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 

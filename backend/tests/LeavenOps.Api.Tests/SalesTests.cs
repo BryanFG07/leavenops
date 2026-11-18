@@ -267,6 +267,23 @@ public class SalesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Replaying_a_key_does_not_show_the_cashier_a_sale_of_a_closed_register()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var cashier = await factory.LoggedInCashierAsync();
+        var product = await admin.CreateProductAsync(10m);
+        await factory.FreshCashSessionAsync(cashier);
+        var request = Sale([(product.Id, 1)], null, [Cash(10m)]);
+        await cashier.RecordSaleAsync(request);
+        await factory.FreshCashSessionAsync(cashier);
+
+        var replay = await cashier.PostAsJsonAsync("/api/sales", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
+        Assert.Equal("idempotency_key_used", (await replay.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+    }
+
+    [Fact]
     public async Task Anonymous_users_cannot_sell()
     {
         var anonymous = factory.CreateApiClient();

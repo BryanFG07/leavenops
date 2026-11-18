@@ -26,7 +26,7 @@ public class SalesController(AppDbContext db, BusinessClock clock) : ControllerB
             ModelState.AddModelError("idempotencyKey", "required");
             return ValidationProblem(ModelState);
         }
-        if (await FindByKeyAsync(request.IdempotencyKey.Value) is { } existing) return Ok(SaleResponse.From(existing));
+        if (await FindByKeyAsync(request.IdempotencyKey.Value) is { } existing) return await ReplayAsync(existing);
 
         var lines = await ValidateLinesAsync(request.Items);
         var discount = ValidateDiscount(request.Discount, request.DiscountReason, out var discountReason);
@@ -83,7 +83,7 @@ public class SalesController(AppDbContext db, BusinessClock clock) : ControllerB
             // A concurrent request with the same key won the race; answer with its sale.
             await transaction.RollbackAsync();
             db.ChangeTracker.Clear();
-            return Ok(SaleResponse.From((await FindByKeyAsync(request.IdempotencyKey.Value))!));
+            return await ReplayAsync((await FindByKeyAsync(request.IdempotencyKey.Value))!);
         }
 
         db.ChangeTracker.Clear();
@@ -169,6 +169,10 @@ public class SalesController(AppDbContext db, BusinessClock clock) : ControllerB
         db.ChangeTracker.Clear();
         return SaleResponse.From((await LoadAsync(id))!);
     }
+
+    // A replayed key answers with the saved sale, under the same visibility rule as GET /api/sales/{id}.
+    private async Task<ActionResult<SaleResponse>> ReplayAsync(Sale sale) =>
+        await CanSeeAsync(sale) ? Ok(SaleResponse.From(sale)) : Conflict(new { error = "idempotency_key_used" });
 
     private bool IsAdmin => User.IsInRole(UserRole.Admin);
 

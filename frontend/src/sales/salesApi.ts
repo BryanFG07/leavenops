@@ -58,9 +58,13 @@ function useInvalidateSales() {
 
 export function useCancelSale(id: string) {
   const invalidate = useInvalidateSales()
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (reason: string) => api<Sale>(`/api/sales/${id}/cancel`, { method: 'POST', body: { reason } }),
-    onSuccess: invalidate,
+    onSuccess: (sale) => {
+      queryClient.setQueryData(salesKeys.sale(id), sale)
+      invalidate()
+    },
   })
 }
 

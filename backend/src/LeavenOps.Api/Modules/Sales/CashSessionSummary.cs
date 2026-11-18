@@ -12,10 +12,12 @@ public static class CashSessionSummary
         public decimal ExpectedCash(decimal openingAmount) => openingAmount + CashSales + Deposits - Withdrawals;
     }
 
-    // Running totals of a register. Cancelled sales do not count.
-    public static async Task<Totals> LoadTotalsAsync(AppDbContext db, Guid sessionId)
+    // Running totals of a register. Cancelled sales do not count. For a closed register, a sale
+    // cancelled after the close-out still counts, so the breakdown matches the frozen expected cash.
+    public static async Task<Totals> LoadTotalsAsync(AppDbContext db, Guid sessionId, DateTime? closedAt = null)
     {
-        var confirmed = db.Sales.Where(s => s.CashSessionId == sessionId && s.Status == SaleStatus.Confirmed);
+        var confirmed = db.Sales.Where(s => s.CashSessionId == sessionId
+            && (s.Status == SaleStatus.Confirmed || (closedAt != null && s.CancelledAt > closedAt)));
         var salesCount = await confirmed.CountAsync();
         var payments = await confirmed.SelectMany(s => s.Payments)
             .GroupBy(p => p.Method)
@@ -37,7 +39,7 @@ public static class CashSessionSummary
     // Expects OpenedBy (and ClosedBy when closed) to be loaded.
     public static async Task<CashSessionResponse> ToResponseAsync(AppDbContext db, CashSession s)
     {
-        var t = await LoadTotalsAsync(db, s.Id);
+        var t = await LoadTotalsAsync(db, s.Id, s.ClosedAt);
         return new CashSessionResponse(
             s.Id, s.Number, s.Folio, s.BusinessDate, s.Status, s.OpenedAt, s.OpenedBy.Name, s.OpeningAmount,
             t.SalesCount, t.CashSales, t.TransferSales, t.Withdrawals, t.Deposits,

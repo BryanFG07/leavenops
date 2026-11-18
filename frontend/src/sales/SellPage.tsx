@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
@@ -6,7 +7,7 @@ import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatDate, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { CheckoutSheet } from './CheckoutSheet'
-import { useProductCategories, useProducts } from './productsApi'
+import { productKeys, useProductCategories, useProducts } from './productsApi'
 import { useCurrentCashSession, useOpenCashSession } from './salesApi'
 import { SalesTabs } from './SalesTabs'
 import { ticketTotals, type TicketLine } from './ticket'
@@ -73,7 +74,10 @@ function Register() {
   const tabs = (categories.data ?? []).filter((c) => c.isActive && sellable.some((p) => p.categoryId === c.id))
   const activeTab = tabs.find((c) => c.id === categoryId) ?? tabs[0]
   const visible = sellable.filter((p) => p.categoryId === activeTab?.id)
-  const totals = ticketTotals(lines, wholesale)
+  // Lines always use the latest product data, so a price changed by the admin reaches the ticket.
+  const current = lines.map((l) => ({ ...l, product: sellable.find((p) => p.id === l.product.id) ?? l.product }))
+  const totals = ticketTotals(current, wholesale)
+  const queryClient = useQueryClient()
 
   function add(product: Product) {
     setLastSale(null)
@@ -172,7 +176,9 @@ function Register() {
             ))}
           </ul>
           <div className="mt-3 hidden items-center justify-between md:flex">
-            <span className="text-coffee-600">{totals.pieces} pzas</span>
+            <span className="text-coffee-600">
+              {totals.pieces} {totals.pieces === 1 ? 'pza' : 'pzas'}{wholesale && ' · Mayoreo'}
+            </span>
             <span className="text-xl font-bold text-coffee-800">{formatMoney(totals.subtotalCents / 100)}</span>
           </div>
           <Button className="mt-3 hidden w-full md:flex" disabled={lines.length === 0} onClick={() => setCheckingOut(true)}>
@@ -182,10 +188,13 @@ function Register() {
       </aside>
 
       {/* Fixed bar above the mobile navigation. */}
-      <div className="fixed inset-x-0 bottom-16 z-10 border-t border-cream-200 bg-cream-50 px-4 py-3 md:hidden">
+      <div className="fixed inset-x-0 bottom-14 z-10 border-t border-cream-200 bg-cream-50 px-4 py-3 md:hidden">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
           <div className="flex-1">
-            <p className="text-sm text-coffee-600">{totals.pieces} pzas</p>
+            <p className="text-sm text-coffee-600">
+              {totals.pieces} {totals.pieces === 1 ? 'pza' : 'pzas'}
+              {wholesale && <span className="ml-2 rounded bg-coffee-800 px-1.5 text-xs font-semibold text-cream-50">Mayoreo</span>}
+            </p>
             <p className="text-xl font-bold text-coffee-800">{formatMoney(totals.subtotalCents / 100)}</p>
           </div>
           <Button disabled={lines.length === 0} onClick={() => setCheckingOut(true)}>Cobrar</Button>
@@ -193,8 +202,9 @@ function Register() {
       </div>
 
       {checkingOut && (
-        <CheckoutSheet lines={lines} wholesale={wholesale} onWholesaleChange={setWholesale}
-          onClose={() => setCheckingOut(false)} onDone={done} />
+        <CheckoutSheet lines={current} wholesale={wholesale} onWholesaleChange={setWholesale}
+          onClose={() => { setCheckingOut(false); queryClient.invalidateQueries({ queryKey: productKeys.products }) }}
+          onDone={done} />
       )}
     </div>
   )

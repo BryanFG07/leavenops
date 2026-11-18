@@ -91,6 +91,7 @@ export function ReportsPage() {
       )}
 
       <h2 className="mt-8 font-display text-2xl font-bold text-coffee-800">Cortes de caja</h2>
+      {sessions.isError && <p role="alert" className="mt-2 text-red-800">{generalError(sessions.error) ?? 'Revisa las fechas.'}</p>}
       {sessions.data?.length === 0 && <p className="mt-2 text-coffee-600">Sin cajas en estas fechas.</p>}
       <ul className="mt-3 divide-y divide-cream-100 rounded-2xl border border-cream-200 bg-white">
         {sessions.data?.map((s) => (
@@ -164,9 +165,6 @@ export function CashSessionDetailPage() {
               {s.countedCash && <Line label="Contado" value={s.countedCash} />}
             </dl>
             {s.notes && <p className="mt-3 text-sm text-coffee-700">Nota: {s.notes}</p>}
-            {s.status === 'closed' && (
-              <p className="mt-2 text-xs text-coffee-500">Los totales de ventas son los actuales; el esperado y la diferencia son los del corte.</p>
-            )}
           </section>
 
           {detail.data.movements.length > 0 && (

@@ -14,7 +14,8 @@ export function renderApp(path: string) {
   return router
 }
 
-type Handler = (init: RequestInit) => { status: number; body?: unknown }
+type Result = { status: number; body?: unknown }
+type Handler = (init: RequestInit) => Result | Promise<Result>
 
 // Minimal fetch stub keyed by "METHOD /path". A key ending in "*" matches any URL with that prefix.
 export function stubApi(handlers: Record<string, Handler>) {
@@ -24,7 +25,7 @@ export function stubApi(handlers: Record<string, Handler>) {
     calls.push({ key, init })
     const prefixKey = Object.keys(handlers).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))
     const handler = handlers[key] ?? (prefixKey ? handlers[prefixKey] : undefined)
-    const result = handler ? handler(init) : { status: 404, body: { error: 'not_stubbed' } }
+    const result = handler ? await handler(init) : { status: 404, body: { error: 'not_stubbed' } }
     const body = result.body === undefined || result.status === 204 ? null : JSON.stringify(result.body)
     return new Response(body, { status: result.status })
   }) as typeof fetch

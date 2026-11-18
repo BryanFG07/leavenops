@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ApiError } from '../lib/api'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
 import { formatMoney } from '../lib/format'
-import { fieldError, generalError } from '../lib/messages'
+import { errorMessage, generalError } from '../lib/messages'
 import { centsToAmount, toCents } from '../lib/money'
 import { useRecordSale } from './salesApi'
 import { ticketTotals, type TicketLine } from './ticket'
@@ -24,6 +25,8 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
   const record = useRecordSale()
   // One key per checkout: a double tap or a retry after a network error never saves the sale twice.
   const [idempotencyKey] = useState(() => crypto.randomUUID())
+  // Blocks a second tap before React re-renders the disabled button.
+  const submitting = useRef(false)
   const [mode, setMode] = useState<Mode>('cash')
   const [received, setReceived] = useState('')
   const [cashPart, setCashPart] = useState('')
@@ -47,13 +50,21 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
   if (mode === 'mixed' && (Number.isNaN(cashDueCents) || cashDueCents <= 0 || cashDueCents >= totalCents)) {
     problems.push('En pago mixto, el efectivo debe ser mayor que cero y menor que el total.')
   }
-  if (mode !== 'transfer' && receivedCents !== null && (Number.isNaN(receivedCents) || (changeCents ?? 0) < 0)) {
-    problems.push('El efectivo recibido no alcanza.')
+  if (mode !== 'transfer' && receivedCents !== null) {
+    if (Number.isNaN(receivedCents)) problems.push('Escribe un número válido en recibido.')
+    else if ((changeCents ?? 0) < 0) problems.push('El efectivo recibido no alcanza.')
   }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (problems.length > 0 || record.isPending) return
+    if (problems.length > 0 || submitting.current) return
+    submitting.current = true
 
     const payments: SalePaymentInput[] = []
     if (cashDueCents > 0) {
@@ -70,13 +81,10 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
       discountReason: discountCents > 0 ? discountReason.trim() : null,
       payments,
     }
-    record.mutate(body, { onSuccess: onDone })
+    record.mutate(body, { onSuccess: onDone, onSettled: () => { submitting.current = false } })
   }
 
-  const serverError = record.error
-    ? fieldError(record.error, 'payments') ?? fieldError(record.error, 'discount') ?? fieldError(record.error, 'discountReason')
-      ?? generalError(record.error) ?? 'Revisa la venta: algún producto cambió. Cierra y vuelve a intentar.'
-    : undefined
+  const serverError = record.error ? saleError(record.error) : undefined
 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-ink/40 md:items-center" role="dialog" aria-modal="true" aria-label="Cobrar">
@@ -161,7 +169,7 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
           )}
         </div>
 
-        {problems.length > 0 && <p className="mt-3 text-sm text-red-800">{problems[0]}</p>}
+        {problems.length > 0 && <p role="alert" className="mt-3 text-sm text-red-800">{problems[0]}</p>}
         {serverError && <p role="alert" className="mt-3 text-sm text-red-800">{serverError}</p>}
 
         <Button type="submit" className="mt-4 w-full text-lg" disabled={problems.length > 0 || record.isPending}>
@@ -170,4 +178,18 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
       </form>
     </div>
   )
+}
+
+// The first problem the server reported, from any field (items[0].quantity, payments[1].received…).
+function saleError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code) return errorMessage(error.code)
+    const first = Object.entries(error.fieldErrors).find(([, codes]) => codes.length > 0)
+    if (first) {
+      const [field, codes] = first
+      if (field.startsWith('items') && codes[0] !== 'too_large') return 'Un producto cambió o se desactivó. Cierra y vuelve a intentar.'
+      return errorMessage(codes[0])
+    }
+  }
+  return generalError(error) ?? errorMessage(undefined)
 }

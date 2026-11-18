@@ -126,6 +126,8 @@ public class CashCloseTests(ApiFactory factory)
         Assert.Equal("cash_session_closed", (await byCashier.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
         Assert.Equal(HttpStatusCode.OK, byAdmin.StatusCode);
         Assert.Equal(((decimal?)40m, (decimal?)0m), (detail!.Session.ExpectedCash, detail.Session.Difference));
+        // The breakdown keeps adding up to the frozen expected cash.
+        Assert.Equal((1, 40m), (detail.Session.SalesCount, detail.Session.CashSales));
         var late = Assert.Single(detail.LateCancellations);
         Assert.Equal((sale.Folio, 40m, 40m, "Devolución"), (late.Folio, late.Total, late.CashAmount, late.Reason));
     }
