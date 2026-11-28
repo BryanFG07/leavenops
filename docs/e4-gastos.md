@@ -1,6 +1,6 @@
 # E4 · Gastos
 
-Fecha: 2026-11-27 · Estado: **diseño completo, pendiente de aprobación** (P1–P11 respondidas, sección 12). No hay código de E4 todavía.
+Fecha: 2026-11-27 · Estado: **aprobado el 2026-11-27** (P1–P11 respondidas, sección 12). En desarrollo en `feat/e4-expenses`.
 
 Basado en `docs/propuesta-diseno.md` (secciones 2.2, 4, 5, 6.2 y 10) y en lo que E1 dejó pendiente: adjuntar la foto del ticket de compra. Las respuestas están en la sección 12.
 
@@ -127,7 +127,7 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 - Al marcarla, en la misma operación se crea un **retiro** en esa caja con el motivo "Gasto G-000123: descripción", y el gasto queda ligado al retiro. Así el corte cuadra sin capturar dos veces.
 - Si se cancela el gasto y la caja sigue abierta, se registra un **ingreso** que lo compensa (no se borra el retiro). Si la caja ya se cerró, el corte no cambia (igual que una venta cancelada después del corte).
 - También aparece al **registrar un pago** un gasto que estaba por pagar (por ejemplo, la renta que se paga ese día con efectivo de la caja): el retiro se registra en la caja abierta en ese momento.
-- Lo contrario no aplica: un retiro registrado por el cajero no se vuelve gasto solo; el administrador lo registra como gasto si corresponde.
+- Un retiro registrado por el cajero no se vuelve gasto solo. El administrador puede **Convertir en gasto** ese retiro: se crea el gasto pagado en efectivo ligado a ese retiro, **sin** crear otro movimiento de caja. Un retiro solo se convierte una vez (si ese gasto se cancela, el retiro queda libre otra vez y la caja no cambia, porque el dinero sí salió).
 
 ### 5.3 Gastos recurrentes
 - Cada plantilla activa se propone desde su día del mes en la lista **"Pendientes este mes"**.
@@ -138,8 +138,9 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 ### 5.3.1 Sueldo del panadero (P8)
 - Cada día que trabaja se registra un gasto "Sueldos" por pagar a su nombre (con **Repetir**, un toque).
 - Un **adelanto** es un pago parcial a ese día ("Salió de la caja" si se da del efectivo).
-- La semana va de lunes a domingo. El domingo, **Pagar semana** propone agregar el "Día de descanso" con su pago diario ya lleno; tú lo ajustas si esa semana toca solo una parte. Luego muestra **"Le debes $X"** (lo pendiente de todos sus días) y un solo pago lo cubre, repartido del día más antiguo al más nuevo, con un solo retiro de caja si sale del efectivo.
+- La semana va de lunes a domingo. El domingo, **Pagar semana** propone agregar el "Día de descanso" con un monto **proporcional sugerido** = pago diario × días trabajados en la semana ÷ 6, redondeado a centavos (con $500: 6 días → $500.00, 5 → $416.67, 4 → $333.33). Lo puedes cambiar o dejar en $0 antes de confirmar. Luego muestra **"Le debes $X"** (lo pendiente de todos sus días) y un solo pago lo cubre, repartido del día más antiguo al más nuevo, con un solo retiro de caja si sale del efectivo.
 - Cada día conserva su costo, así la utilidad por día no se carga toda al domingo.
+- El modelo no es exclusivo del panadero: el saldo y el pago de la semana funcionan para cualquier beneficiario, por si después hay más empleados.
 
 ### 5.4 Comprobantes
 - Opcionales. Varios por gasto o compra. Formatos JPG, PNG, WebP y PDF, máximo 5 MB cada uno.
@@ -181,6 +182,8 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, beneficiario y notas |
 | `POST /api/expenses/{id}/payments` | Registra un pago total o parcial; `fromCashRegister` crea el retiro |
 | `GET /api/expenses/balances` | Saldo pendiente por beneficiario ("Le debes $X") |
+| `GET /api/expenses/week?payee=&date=` | Semana de un beneficiario: días trabajados, pago diario y día de descanso sugerido |
+| `POST /api/cash-movements/{id}/expense` | Convierte en gasto un retiro de caja |
 | `POST /api/expenses/pay-balance` | Paga lo pendiente de un beneficiario, del más antiguo al más nuevo (Pagar semana) |
 | `POST /api/expenses/{id}/cancel` | Cancela con motivo |
 | `GET /api/recurring-expenses` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Plantillas |
