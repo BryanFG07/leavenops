@@ -3,7 +3,8 @@ namespace LeavenOps.Api.Modules.Sales;
 public record OpenCashSessionRequest(decimal? OpeningAmount);
 
 // The open register with its running totals. Expected cash and the difference are only
-// revealed by the close-out (blind count, P6).
+// revealed by the close-out (blind count, P6). CashSales is null for the cashier while the
+// register is open, so the expected cash cannot be worked out before counting (D21).
 public record CashSessionResponse(
     Guid Id,
     int Number,
@@ -14,7 +15,7 @@ public record CashSessionResponse(
     string OpenedByName,
     decimal OpeningAmount,
     int SalesCount,
-    decimal CashSales,
+    decimal? CashSales,
     decimal TransferSales,
     decimal Withdrawals,
     decimal Deposits,

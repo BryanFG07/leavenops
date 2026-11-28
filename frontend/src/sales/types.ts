@@ -37,7 +37,8 @@ export interface CashSession {
   openedByName: string
   openingAmount: string
   salesCount: number
-  cashSales: string
+  // null for the cashier while the register is open (blind count).
+  cashSales: string | null
   transferSales: string
   withdrawals: string
   deposits: string

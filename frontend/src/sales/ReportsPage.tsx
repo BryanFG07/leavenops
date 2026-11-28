@@ -157,7 +157,7 @@ export function CashSessionDetailPage() {
             </p>
             <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
               <Line label="Fondo" value={s.openingAmount} />
-              <Line label={`Efectivo de ventas (${s.salesCount})`} value={s.cashSales} />
+              <Line label={`Efectivo de ventas (${s.salesCount})`} value={s.cashSales ?? '0'} />
               <Line label="Retiros" value={s.withdrawals} />
               <Line label="Ingresos" value={s.deposits} />
               <Line label="Transferencias" value={s.transferSales} />

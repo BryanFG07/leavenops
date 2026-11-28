@@ -177,7 +177,9 @@ describe('sell', () => {
 
     renderApp('/ventas/hoy')
 
-    expect(await screen.findByText(/1 venta/)).toHaveTextContent('$120.00')
+    // The cashier gets no day total before the blind count (D21).
+    expect(await screen.findByText(/1 venta/)).not.toHaveTextContent('$')
+    expect(screen.getByText('$120.00')).toBeInTheDocument()
     expect(screen.getByText('Efectivo + Transferencia', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('Mayoreo')).toBeInTheDocument()
     expect(screen.getByText('Cancelada')).toBeInTheDocument()

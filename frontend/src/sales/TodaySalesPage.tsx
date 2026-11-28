@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { useCurrentUser } from '../auth/useAuth'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
 import { formatDate, formatMoney, formatTime } from '../lib/format'
@@ -12,6 +13,7 @@ import { paymentMethodLabels, type SaleSummary } from './types'
 // Sales of the open register (the cashier) or of today (the admin).
 export function TodaySalesPage() {
   const sales = useSales()
+  const isAdmin = useCurrentUser().data?.role === 'admin'
   const confirmed = (sales.data ?? []).filter((s) => s.status === 'confirmed')
   const total = confirmed.reduce((sum, s) => sum + toCents(s.total), 0) / 100
 
@@ -26,7 +28,9 @@ export function TodaySalesPage() {
       {sales.data && sales.data.length > 0 && (
         <>
           <p className="mb-3 text-coffee-700">
-            {confirmed.length} {confirmed.length === 1 ? 'venta' : 'ventas'} · <strong>{formatMoney(total)}</strong>
+            {confirmed.length} {confirmed.length === 1 ? 'venta' : 'ventas'}
+            {/* The cashier gets no day total before the blind count (D21). */}
+            {isAdmin && <> · <strong>{formatMoney(total)}</strong></>}
           </p>
           <ul className="divide-y divide-cream-100 rounded-2xl border border-cream-200 bg-white">
             {sales.data.map((sale) => <SaleRow key={sale.id} sale={sale} />)}

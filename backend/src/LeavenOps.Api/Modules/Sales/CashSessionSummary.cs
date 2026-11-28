@@ -36,13 +36,15 @@ public static class CashSessionSummary
             movements.SingleOrDefault(m => m.Type == CashMovementType.Deposit)?.Amount ?? 0m);
     }
 
-    // Expects OpenedBy (and ClosedBy when closed) to be loaded.
-    public static async Task<CashSessionResponse> ToResponseAsync(AppDbContext db, CashSession s)
+    // Expects OpenedBy (and ClosedBy when closed) to be loaded. With hideOpenCash, an open
+    // register's cash sales are left out (the cashier's blind count, D21).
+    public static async Task<CashSessionResponse> ToResponseAsync(AppDbContext db, CashSession s, bool hideOpenCash = false)
     {
         var t = await LoadTotalsAsync(db, s.Id, s.ClosedAt);
+        decimal? cashSales = hideOpenCash && s.Status == CashSessionStatus.Open ? null : t.CashSales;
         return new CashSessionResponse(
             s.Id, s.Number, s.Folio, s.BusinessDate, s.Status, s.OpenedAt, s.OpenedBy.Name, s.OpeningAmount,
-            t.SalesCount, t.CashSales, t.TransferSales, t.Withdrawals, t.Deposits,
+            t.SalesCount, cashSales, t.TransferSales, t.Withdrawals, t.Deposits,
             s.ClosedAt, s.ClosedBy?.Name, s.ExpectedCash, s.CountedCash, s.Difference, s.Notes);
     }
 }

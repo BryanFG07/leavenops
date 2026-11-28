@@ -23,7 +23,7 @@ public class CashSessionsController(AppDbContext db, BusinessClock clock) : Cont
     {
         var session = await Sessions().SingleOrDefaultAsync(s => s.Status == CashSessionStatus.Open);
         if (session is null) return NoContent();
-        return await CashSessionSummary.ToResponseAsync(db, session);
+        return await CashSessionSummary.ToResponseAsync(db, session, hideOpenCash: !IsAdmin);
     }
 
     // POST /api/cash-sessions
@@ -57,7 +57,7 @@ public class CashSessionsController(AppDbContext db, BusinessClock clock) : Cont
         }
 
         db.ChangeTracker.Clear();
-        return Created($"/api/cash-sessions/{session.Id}", await CashSessionSummary.ToResponseAsync(db, await Sessions().SingleAsync(s => s.Id == session.Id)));
+        return Created($"/api/cash-sessions/{session.Id}", await CashSessionSummary.ToResponseAsync(db, await Sessions().SingleAsync(s => s.Id == session.Id), hideOpenCash: !IsAdmin));
     }
 
     // GET /api/cash-sessions/{id}/movements

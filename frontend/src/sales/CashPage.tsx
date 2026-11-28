@@ -57,7 +57,9 @@ function OpenRegister({ session, onClosed }: { session: CashSession; onClosed: (
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Figure label="Fondo inicial" value={session.openingAmount} />
-          <Figure label={`Ventas en efectivo (${session.salesCount} ventas)`} value={session.cashSales} />
+          {session.cashSales !== null && (
+            <Figure label={`Ventas en efectivo (${session.salesCount} ventas)`} value={session.cashSales} />
+          )}
           <Figure label="Transferencias" value={session.transferSales} />
           <Figure label="Retiros" value={session.withdrawals} />
           <Figure label="Ingresos" value={session.deposits} />

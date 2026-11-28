@@ -38,9 +38,21 @@ function body(calls: { key: string; init: RequestInit }[], key: string) {
 }
 
 describe('cash register', () => {
+  it('hides cash sales from the cashier before the blind count', async () => {
+    stubApi({ ...cashier, 'GET /api/cash-sessions/current': () => ({ status: 200, body: { ...session, cashSales: null } }) })
+
+    renderApp('/ventas/caja')
+
+    expect(await screen.findByText('Caja K-000007')).toBeInTheDocument()
+    expect(screen.queryByText(/Ventas en efectivo/)).not.toBeInTheDocument()
+    expect(screen.getByText('Transferencias').nextSibling).toHaveTextContent('$70.00')
+    expect(screen.getByText('Fondo inicial').nextSibling).toHaveTextContent('$300.00')
+  })
+
   it('shows the register figures without the expected cash and records a withdrawal', async () => {
     const calls = stubApi({
       ...cashier,
+      'GET /api/auth/me': () => ({ status: 200, body: adminUser }),
       'POST /api/cash-sessions/cs-1/movements': () => ({
         status: 201, body: { id: 'm1', type: 'withdrawal', amount: '80', reason: 'Gas', createdAt: '2026-11-16T16:00:00Z', createdByName: 'Luis' },
       }),

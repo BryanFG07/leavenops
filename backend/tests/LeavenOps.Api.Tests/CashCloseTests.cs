@@ -45,7 +45,7 @@ public class CashCloseTests(ApiFactory factory)
         Assert.Equal((SaleStatus.Cancelled, "Se equivocó de pan", "Cajero"), (body!.Status, body.CancelReason, body.CancelledByName));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("already_cancelled", (await again.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
-        Assert.Equal((0, 0m), (current!.SalesCount, current.CashSales));
+        Assert.Equal(0, current!.SalesCount);
     }
 
     [Fact]
@@ -62,7 +62,8 @@ public class CashCloseTests(ApiFactory factory)
         (await MoveAsync(cashier, session.Id, CashMovementType.Withdrawal, 80m)).EnsureSuccessStatusCode();
         (await MoveAsync(cashier, session.Id, CashMovementType.Deposit, 20m, "Cambio del banco")).EnsureSuccessStatusCode();
 
-        var open = await cashier.CurrentCashSessionAsync();
+        var open = await admin.CurrentCashSessionAsync();
+        var openForCashier = await cashier.CurrentCashSessionAsync();
         var closed = await CloseAsync(cashier, session.Id, 365.5m, "  ");
         var afterClose = await cashier.PostAsJsonAsync("/api/sales", Sale([(product.Id, 1)], null, [Cash(50m)]));
         var closeAgain = await cashier.PostAsJsonAsync($"/api/cash-sessions/{session.Id}/close", new CloseCashSessionRequest(1m, null));
@@ -70,7 +71,12 @@ public class CashCloseTests(ApiFactory factory)
 
         // 300 + 100 + 30 − 80 + 20 = 370; the transfer and the cancelled sale do not count.
         Assert.Null(open!.ExpectedCash);
+        // Blind count (D21): the cashier gets no cash sales, so cannot work out the expected cash.
+        Assert.Equal(((decimal?)null, 70m, 80m, 20m, 300m),
+            (openForCashier!.CashSales, openForCashier.TransferSales, openForCashier.Withdrawals, openForCashier.Deposits, openForCashier.OpeningAmount));
+        Assert.Null(openForCashier.ExpectedCash);
         Assert.Equal((130m, 70m, 80m, 20m), (open.CashSales, open.TransferSales, open.Withdrawals, open.Deposits));
+        Assert.Equal((decimal?)130m, closed.CashSales);
         Assert.Equal((CashSessionStatus.Closed, (decimal?)370m, (decimal?)365.5m, (decimal?)-4.5m, (string?)null, "Cajero"),
             (closed.Status, closed.ExpectedCash, closed.CountedCash, closed.Difference, closed.Notes, closed.ClosedByName));
         Assert.Equal("no_open_cash_session", (await afterClose.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
