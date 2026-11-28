@@ -113,6 +113,7 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 - Si la forma de pago es efectivo y hay una caja abierta, aparece la casilla **"Salió de la caja"**.
 - Al marcarla, en la misma operación se crea un **retiro** en esa caja con el motivo "Gasto G-000123: descripción", y el gasto queda ligado al retiro. Así el corte cuadra sin capturar dos veces.
 - Si se cancela el gasto y la caja sigue abierta, se registra un **ingreso** que lo compensa (no se borra el retiro). Si la caja ya se cerró, el corte no cambia (igual que una venta cancelada después del corte).
+- También aparece al **marcar como pagado** un gasto que estaba por pagar (por ejemplo, la renta que se paga ese día con efectivo de la caja): el retiro se registra en la caja abierta en ese momento.
 - Lo contrario no aplica: un retiro registrado por el cajero no se vuelve gasto solo; el administrador lo registra como gasto si corresponde.
 
 ### 5.3 Gastos recurrentes
@@ -158,7 +159,7 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | `GET /api/expenses?from=&to=&categoryId=&status=&paymentStatus=` | Lista |
 | `POST /api/expenses` | Registra (idempotente); `fromCashRegister` crea el retiro |
 | `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, beneficiario y notas |
-| `POST /api/expenses/{id}/pay` | Marca como pagado (forma y fecha) |
+| `POST /api/expenses/{id}/pay` | Marca como pagado (forma y fecha); `fromCashRegister` crea el retiro |
 | `POST /api/expenses/{id}/cancel` | Cancela con motivo |
 | `GET /api/recurring-expenses` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Plantillas |
 | `GET /api/recurring-expenses/due?month=` | Pendientes del mes |
