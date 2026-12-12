@@ -10,5 +10,7 @@ WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
+# Receipts (attachments) live in a volume mounted here; the app user must own it.
+RUN mkdir -p /data/attachments && chown $APP_UID /data/attachments
 USER $APP_UID
 ENTRYPOINT ["dotnet", "LeavenOps.Api.dll"]

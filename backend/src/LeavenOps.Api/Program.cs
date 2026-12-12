@@ -17,6 +17,7 @@ builder.Configuration.AddEnvironmentVariables();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<BusinessClock>();
+builder.Services.AddSingleton<LeavenOps.Api.Modules.Attachments.AttachmentStorage>();
 builder.Services.AddScoped<PurchasePreparer>();
 builder.Services.AddScoped<PurchaseWarnings>();
 builder.Services.AddScoped<InventoryLedger>();

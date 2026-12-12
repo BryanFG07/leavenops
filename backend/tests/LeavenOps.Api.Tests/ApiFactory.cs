@@ -19,6 +19,9 @@ public class ApiFactory : WebApplicationFactory<Program>
         Environment.GetEnvironmentVariable("LEAVENOPS_TEST_CONNECTION")
         ?? "Host=localhost;Port=5432;Database=leavenops_test;Username=postgres;Password=postgres";
 
+    // Uploaded receipts go to a temp folder outside the repository.
+    public static readonly string AttachmentsPath = Path.Combine(Path.GetTempPath(), "leavenops-test-attachments");
+
     private static readonly Lock ResetLock = new();
     private static bool _databaseReset;
 
@@ -41,6 +44,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                 ["Seed:Admin:Name"] = "Admin",
                 ["Seed:Admin:Email"] = AdminEmail,
                 ["Seed:Admin:Password"] = AdminPassword,
+                ["Storage:AttachmentsPath"] = AttachmentsPath,
             });
         });
     }

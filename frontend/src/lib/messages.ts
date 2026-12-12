@@ -63,6 +63,8 @@ const errorMessages: Record<string, string> = {
   not_a_withdrawal: 'Solo un retiro se puede convertir en gasto.',
   already_expense: 'Ese retiro ya está registrado como gasto.',
   already_recorded_this_month: 'Ese gasto recurrente ya se registró este mes.',
+  file_too_large: 'El archivo pesa más de 5 MB.',
+  invalid_file_type: 'Solo fotos (JPG, PNG, WebP) o PDF.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 

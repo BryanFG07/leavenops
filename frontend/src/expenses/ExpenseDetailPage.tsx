@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { Attachments } from '../attachments/Attachments'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
 import { ApiError } from '../lib/api'
@@ -60,6 +61,8 @@ export function ExpenseDetailPage() {
           )}
 
           {e.status === 'confirmed' && e.paymentStatus !== 'paid' && <PaymentForm expense={e} />}
+
+          <Attachments owner="expenses" ownerId={e.id} />
 
           <div className="flex flex-wrap gap-2">
             <Link to={`/gastos/nuevo?repetir=${e.id}`} className="inline-flex min-h-12 items-center rounded-xl bg-cream-100 px-5 font-semibold text-coffee-800">

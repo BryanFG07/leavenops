@@ -1,3 +1,4 @@
+using LeavenOps.Api.Modules.Attachments;
 using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Modules.Catalog;
 using LeavenOps.Api.Modules.Expenses;
@@ -33,6 +34,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<ExpensePayment> ExpensePayments => Set<ExpensePayment>();
     public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
     public DbSet<RecurringExpenseSkip> RecurringExpenseSkips => Set<RecurringExpenseSkip>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

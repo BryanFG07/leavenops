@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { Attachments } from '../attachments/Attachments'
 import { formatDate, formatMoney, formatQuantity, unitLabel } from '../lib/format'
 import { usePurchase } from './api'
 import { PurchaseActions } from './PurchaseActions'
@@ -70,6 +71,8 @@ function PurchaseDetail({ purchase }: { purchase: Purchase }) {
       </section>
 
       {purchase.notes && <p className="rounded-2xl border border-cream-200 bg-white p-4 text-coffee-700">{purchase.notes}</p>}
+
+      <Attachments owner="purchases" ownerId={purchase.id} />
 
       {!cancelled && <PurchaseActions purchase={purchase} />}
     </div>

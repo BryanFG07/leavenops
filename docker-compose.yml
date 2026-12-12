@@ -35,6 +35,9 @@ services:
       Seed__Admin__Name: ${ADMIN_NAME:-Administrador}
       Seed__Admin__Email: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
       Seed__Admin__Password: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      Storage__AttachmentsPath: /data/attachments
+    volumes:
+      - leavenops-attachments:/data/attachments
 
   web:
     build: ./frontend
@@ -46,3 +49,4 @@ services:
 
 volumes:
   leavenops-db-data:
+  leavenops-attachments:

@@ -23,3 +23,6 @@ odd/
 
 # Local-only settings (business name, private paths)
 appsettings.Local.json
+
+# Uploaded receipts in development
+backend/src/LeavenOps.Api/data/
