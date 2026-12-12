@@ -4,6 +4,10 @@ import { IngredientDetailPage } from './catalog/IngredientDetailPage'
 import { IngredientsPage } from './catalog/IngredientsPage'
 import { SuppliersPage } from './catalog/SuppliersPage'
 import { CountDetailPage, CountsPage } from './inventory/CountsPage'
+import { ExpenseCategoriesPage } from './expenses/CategoriesPage'
+import { ExpenseDetailPage } from './expenses/ExpenseDetailPage'
+import { ExpensesPage } from './expenses/ExpensesPage'
+import { NewExpensePage } from './expenses/NewExpensePage'
 import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
 import { StockPage } from './inventory/StockPage'
@@ -64,7 +68,16 @@ export const routes = [
           { path: ':id', element: <IngredientStockPage /> },
         ],
       },
-      { path: 'gastos', element: <RequireAuth role="admin"><ComingSoonPage title="Gastos" /></RequireAuth> },
+      {
+        path: 'gastos',
+        element: <RequireAuth role="admin"><Outlet /></RequireAuth>,
+        children: [
+          { index: true, element: <ExpensesPage /> },
+          { path: 'nuevo', element: <NewExpensePage /> },
+          { path: 'categorias', element: <ExpenseCategoriesPage /> },
+          { path: ':id', element: <ExpenseDetailPage /> },
+        ],
+      },
       {
         path: 'reportes',
         element: <RequireAuth role="admin"><Outlet /></RequireAuth>,

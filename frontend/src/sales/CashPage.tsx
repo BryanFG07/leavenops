@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useCurrentUser } from '../auth/useAuth'
 import { Button } from '../components/Button'
+import { ConvertMovement } from '../expenses/ConvertMovement'
 import { TextField } from '../components/Field'
 import { decimalInput, formatDate, formatMoney, formatTime } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
@@ -44,6 +45,7 @@ export function CashPage() {
 
 function OpenRegister({ session, onClosed }: { session: CashSession; onClosed: (s: CashSession) => void }) {
   const movements = useCashMovements(session.id)
+  const isAdmin = useCurrentUser().data?.role === 'admin'
   const [form, setForm] = useState<CashMovementType | 'close' | null>(null)
 
   return (
@@ -87,7 +89,10 @@ function OpenRegister({ session, onClosed }: { session: CashSession; onClosed: (
                   <span className="font-medium">{movementTypeLabels[m.type]}</span> · {m.reason}
                   <span className="block text-coffee-500">{formatTime(m.createdAt)} · {m.createdByName}</span>
                 </span>
-                <span className="font-semibold">{m.type === 'withdrawal' ? '−' : '+'}{formatMoney(m.amount)}</span>
+                <span className="text-right">
+                  <span className="block font-semibold">{m.type === 'withdrawal' ? '−' : '+'}{formatMoney(m.amount)}</span>
+                  {isAdmin && m.type === 'withdrawal' && <ConvertMovement movementId={m.id} expenseId={m.expenseId} />}
+                </span>
               </li>
             ))}
           </ul>

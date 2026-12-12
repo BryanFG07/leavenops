@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { SelectField, TextField } from '../components/Field'
+import { ConvertMovement } from '../expenses/ConvertMovement'
 import { businessToday } from '../lib/businessDate'
 import { formatDate, formatMoney, formatTime } from '../lib/format'
 import { generalError } from '../lib/messages'
@@ -174,7 +175,10 @@ export function CashSessionDetailPage() {
                 {detail.data.movements.map((m) => (
                   <li key={m.id} className="flex justify-between gap-3 py-2">
                     <span>{movementTypeLabels[m.type]} · {m.reason} <span className="text-coffee-500">({m.createdByName}, {formatTime(m.createdAt)})</span></span>
-                    <span className="font-semibold">{m.type === 'withdrawal' ? '−' : '+'}{formatMoney(m.amount)}</span>
+                    <span className="text-right">
+                      <span className="block font-semibold">{m.type === 'withdrawal' ? '−' : '+'}{formatMoney(m.amount)}</span>
+                      {m.type === 'withdrawal' && <ConvertMovement movementId={m.id} expenseId={m.expenseId} />}
+                    </span>
                   </li>
                 ))}
               </ul>

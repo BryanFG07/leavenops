@@ -111,6 +111,8 @@ export interface CashMovement {
   reason: string
   createdAt: string
   createdByName: string
+  // Admin only: the expense recorded for this movement.
+  expenseId?: string | null
 }
 
 export interface LateCancellation {

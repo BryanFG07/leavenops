@@ -54,6 +54,15 @@ const errorMessages: Record<string, string> = {
   invalid_range: 'La fecha inicial debe ser anterior a la final.',
   range_too_long: 'Elige un rango de máximo un año.',
   idempotency_key_used: 'Esa venta ya se registró en otra caja.',
+  before_expense: 'La fecha de pago no puede ser anterior a la del gasto.',
+  cash_only: 'Solo un pago en efectivo puede salir de la caja.',
+  exceeds_balance: 'Es más de lo que falta por pagar.',
+  already_paid: 'Este gasto ya está pagado.',
+  expense_cancelled: 'Este gasto está cancelado.',
+  nothing_owed: 'No hay nada pendiente de pagar.',
+  not_a_withdrawal: 'Solo un retiro se puede convertir en gasto.',
+  already_expense: 'Ese retiro ya está registrado como gasto.',
+  already_recorded_this_month: 'Ese gasto recurrente ya se registró este mes.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 
