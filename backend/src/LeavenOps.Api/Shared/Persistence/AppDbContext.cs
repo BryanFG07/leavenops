@@ -1,5 +1,6 @@
 using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Modules.Catalog;
+using LeavenOps.Api.Modules.Expenses;
 using LeavenOps.Api.Modules.Inventory;
 using LeavenOps.Api.Modules.Purchasing;
 using LeavenOps.Api.Modules.Sales;
@@ -27,6 +28,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleItem> SaleItems => Set<SaleItem>();
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
+    public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
+    public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<ExpensePayment> ExpensePayments => Set<ExpensePayment>();
+    public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
+    public DbSet<RecurringExpenseSkip> RecurringExpenseSkips => Set<RecurringExpenseSkip>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

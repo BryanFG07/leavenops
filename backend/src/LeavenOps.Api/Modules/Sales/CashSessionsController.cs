@@ -3,6 +3,7 @@ using LeavenOps.Api.Shared.Persistence;
 using LeavenOps.Api.Shared.Time;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LeavenOps.Api.Modules.Expenses;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeavenOps.Api.Modules.Sales;
@@ -219,9 +220,18 @@ public class CashSessionsController(AppDbContext db, BusinessClock clock) : Cont
         var rows = await db.CashMovements.AsNoTracking()
             .Where(m => m.CashSessionId == sessionId)
             .OrderBy(m => m.CreatedAt)
-            .Select(m => new CashMovementResponse(m.Id, m.Type, m.Amount, m.Reason, m.CreatedAt, m.CreatedBy.Name))
+            .Select(m => new CashMovementResponse(m.Id, m.Type, m.Amount, m.Reason, m.CreatedAt, m.CreatedBy.Name, null))
             .ToListAsync();
-        return rows;
+        if (!IsAdmin) return rows;
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var links = await db.Expenses.AsNoTracking()
+            .Where(e => e.Status == ExpenseStatus.Confirmed)
+            .SelectMany(e => e.Payments.Where(p => p.CashMovementId != null && ids.Contains(p.CashMovementId.Value))
+                .Select(p => new { MovementId = p.CashMovementId!.Value, ExpenseId = e.Id }))
+            .ToListAsync();
+        var byMovement = links.GroupBy(l => l.MovementId).ToDictionary(g => g.Key, g => g.First().ExpenseId);
+        return rows.Select(r => byMovement.TryGetValue(r.Id, out var expenseId) ? r with { ExpenseId = expenseId } : r).ToList();
     }
 
     private string? CleanNotes(string? notes)

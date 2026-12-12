@@ -1,0 +1,251 @@
+using System.Net;
+using System.Net.Http.Json;
+using LeavenOps.Api.Modules.Expenses;
+using LeavenOps.Api.Modules.Sales;
+using static LeavenOps.Api.Tests.TestClients;
+
+namespace LeavenOps.Api.Tests;
+
+[Collection(ApiCollection.Name)]
+public class ExpensesTests(ApiFactory factory)
+{
+    private static readonly DateOnly Today = DateOnly.FromDateTime(
+        TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Monterrey")).DateTime);
+
+    private static ExpensePaymentRequest Paid(string method = ExpensePaymentMethod.Transfer, decimal? amount = null, bool fromRegister = false) =>
+        new(Guid.NewGuid(), amount, null, method, fromRegister);
+
+    private static RecordExpenseRequest Expense(Guid categoryId, decimal amount, ExpensePaymentRequest? payment = null,
+        string? payee = null, DateOnly? on = null, string kind = ExpenseKind.Regular, string description = "Recarga de gas") =>
+        new(Guid.NewGuid(), on ?? Today, categoryId, description, amount, payee, null, kind, null, payment, null);
+
+    private async Task<(HttpClient Admin, Guid CategoryId)> SetupAsync()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var response = await admin.PostAsJsonAsync("/api/expense-categories",
+            new ExpenseCategoryRequest(Unique("Gas"), ExpenseCategoryType.Operating, null));
+        response.EnsureSuccessStatusCode();
+        return (admin, (await response.Content.ReadFromJsonAsync<ExpenseCategoryResponse>())!.Id);
+    }
+
+    private static async Task<ExpenseResponse> RecordAsync(HttpClient admin, RecordExpenseRequest request)
+    {
+        var response = await admin.PostAsJsonAsync("/api/expenses", request);
+        if (response.StatusCode != HttpStatusCode.Created) throw new InvalidOperationException(await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<ExpenseResponse>())!;
+    }
+
+    [Fact]
+    public async Task The_approved_categories_are_seeded()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+
+        var categories = await admin.GetFromJsonAsync<List<ExpenseCategoryResponse>>("/api/expense-categories");
+
+        Assert.Contains(categories!, c => c is { Name: "Renta", Type: ExpenseCategoryType.Operating });
+        Assert.Contains(categories!, c => c is { Name: "Retiro del dueño", Type: ExpenseCategoryType.NonOperating });
+    }
+
+    [Fact]
+    public async Task A_paid_expense_records_its_payment()
+    {
+        var (admin, categoryId) = await SetupAsync();
+
+        var expense = await RecordAsync(admin, Expense(categoryId, 350.5m, Paid()));
+
+        Assert.StartsWith("G-", expense.Folio);
+        Assert.Equal((ExpensePaymentStatus.Paid, 350.5m, 0m), (expense.PaymentStatus, expense.PaidAmount, expense.Balance));
+        var payment = Assert.Single(expense.Payments);
+        Assert.Equal((Today, ExpensePaymentMethod.Transfer, false), (payment.PaidOn, payment.Method, payment.FromCashRegister));
+    }
+
+    [Fact]
+    public async Task A_pending_expense_is_paid_in_parts()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var expense = await RecordAsync(admin, Expense(categoryId, 500m, payee: Unique("Panadero")));
+
+        var advance = await admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", Paid(ExpensePaymentMethod.Cash, 200m));
+        var partial = await advance.Content.ReadFromJsonAsync<ExpenseResponse>();
+        var tooMuch = await admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", Paid(ExpensePaymentMethod.Cash, 400m));
+        var rest = await admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", Paid(ExpensePaymentMethod.Cash));
+        var paid = await rest.Content.ReadFromJsonAsync<ExpenseResponse>();
+        var again = await admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", Paid(ExpensePaymentMethod.Cash));
+
+        Assert.Equal(ExpensePaymentStatus.Pending, expense.PaymentStatus);
+        Assert.Equal((ExpensePaymentStatus.Partial, 300m), (partial!.PaymentStatus, partial.Balance));
+        Assert.Equal(["exceeds_balance"], (await tooMuch.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["amount"]);
+        Assert.Equal((ExpensePaymentStatus.Paid, 2), (paid!.PaymentStatus, paid.Payments.Count));
+        Assert.Equal("already_paid", (await again.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+    }
+
+    [Fact]
+    public async Task Paying_from_the_register_records_the_withdrawal()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var session = await factory.FreshCashSessionAsync(admin, 1000m);
+
+        var expense = await RecordAsync(admin, Expense(categoryId, 120m, Paid(ExpensePaymentMethod.Cash, fromRegister: true)));
+        var transferFromRegister = await admin.PostAsJsonAsync("/api/expenses",
+            Expense(categoryId, 10m, Paid(ExpensePaymentMethod.Transfer, fromRegister: true)));
+        var movements = await admin.GetFromJsonAsync<List<CashMovementResponse>>($"/api/cash-sessions/{session.Id}/movements");
+
+        Assert.True(expense.Payments[0].FromCashRegister);
+        var movement = Assert.Single(movements!);
+        Assert.Equal((CashMovementType.Withdrawal, 120m), (movement.Type, movement.Amount));
+        Assert.StartsWith($"Gasto {expense.Folio}", movement.Reason);
+        Assert.Equal(["cash_only"], (await transferFromRegister.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["payment.fromCashRegister"]);
+    }
+
+    [Fact]
+    public async Task Paying_from_the_register_needs_an_open_register()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        await factory.CloseOpenCashSessionsAsync();
+
+        var response = await admin.PostAsJsonAsync("/api/expenses", Expense(categoryId, 50m, Paid(ExpensePaymentMethod.Cash, fromRegister: true)));
+
+        Assert.Equal("no_open_cash_session", (await response.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+    }
+
+    [Fact]
+    public async Task Cancelling_returns_register_cash_only_while_the_register_is_open()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var session = await factory.FreshCashSessionAsync(admin, 500m);
+        var open = await RecordAsync(admin, Expense(categoryId, 80m, Paid(ExpensePaymentMethod.Cash, fromRegister: true)));
+        var closedLater = await RecordAsync(admin, Expense(categoryId, 30m, Paid(ExpensePaymentMethod.Cash, fromRegister: true)));
+
+        var cancelled = await admin.PostAsJsonAsync($"/api/expenses/{open.Id}/cancel", new CancelExpenseRequest("Se capturó dos veces"));
+        var current = await admin.CurrentCashSessionAsync();
+        await factory.CloseOpenCashSessionsAsync();
+        await admin.PostAsJsonAsync($"/api/expenses/{closedLater.Id}/cancel", new CancelExpenseRequest("Error"));
+        var movements = await admin.GetFromJsonAsync<List<CashMovementResponse>>($"/api/cash-sessions/{session.Id}/movements");
+        var twice = await admin.PostAsJsonAsync($"/api/expenses/{open.Id}/cancel", new CancelExpenseRequest("Otra vez"));
+
+        Assert.Equal(ExpenseStatus.Cancelled, (await cancelled.Content.ReadFromJsonAsync<ExpenseResponse>())!.Status);
+        Assert.Equal((110m, 80m), (current!.Withdrawals, current.Deposits));
+        Assert.Equal(3, movements!.Count);
+        Assert.Equal("already_cancelled", (await twice.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+    }
+
+    [Fact]
+    public async Task The_balance_per_payee_and_paying_the_week_oldest_first()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        await factory.FreshCashSessionAsync(admin, 2000m);
+        var baker = Unique("Panadero");
+        var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
+        var first = await RecordAsync(admin, Expense(categoryId, 500m, payee: baker, on: monday, description: "Sueldo"));
+        await admin.PostAsJsonAsync($"/api/expenses/{first.Id}/payments", Paid(ExpensePaymentMethod.Cash, 200m));
+        var second = await RecordAsync(admin, Expense(categoryId, 500m, payee: $" {baker.ToUpperInvariant()} ", on: Today, description: "Sueldo"));
+
+        var balances = await admin.GetFromJsonAsync<List<PayeeBalanceResponse>>("/api/expenses/balances");
+        var payWeek = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
+            new PayBalanceRequest(Guid.NewGuid(), baker, 600m, null, ExpensePaymentMethod.Cash, true));
+        var result = await payWeek.Content.ReadFromJsonAsync<PayBalanceResponse>();
+        var after = await admin.GetFromJsonAsync<ExpenseResponse>($"/api/expenses/{second.Id}");
+        var current = await admin.CurrentCashSessionAsync();
+
+        Assert.Equal((800m, 2), balances!.Where(b => b.Payee.Equals(baker, StringComparison.OrdinalIgnoreCase))
+            .Select(b => (b.Owed, b.PendingCount)).Single());
+        Assert.Equal((600m, 200m), (result!.Paid, result.Owed));
+        Assert.Equal((ExpensePaymentStatus.Partial, 200m), (after!.PaymentStatus, after.Balance));
+        Assert.Equal(600m, current!.Withdrawals);
+    }
+
+    [Fact]
+    public async Task The_week_suggests_a_proportional_rest_day()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var baker = Unique("Panadero");
+        var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7)).AddDays(-7);
+        for (var day = 0; day < 5; day++)
+        {
+            await RecordAsync(admin, Expense(categoryId, 500m, payee: baker, on: monday.AddDays(day), description: "Sueldo"));
+        }
+
+        var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(baker)}&date={monday.AddDays(6):yyyy-MM-dd}");
+
+        Assert.Equal((monday, monday.AddDays(6), 5, (decimal?)500m, (decimal?)416.67m, false, 2500m),
+            (week!.WeekStart, week.WeekEnd, week.DaysWorked, week.DailyRate, week.SuggestedRestDay, week.HasRestDay, week.Owed));
+    }
+
+    [Fact]
+    public async Task A_cashier_withdrawal_becomes_an_expense_once_without_another_movement()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var cashier = await factory.LoggedInCashierAsync();
+        var session = await factory.FreshCashSessionAsync(cashier, 500m);
+        var created = await cashier.PostAsJsonAsync($"/api/cash-sessions/{session.Id}/movements",
+            new CashMovementRequest(CashMovementType.Withdrawal, 75m, "Pago de gas"));
+        var movement = (await created.Content.ReadFromJsonAsync<CashMovementResponse>())!;
+
+        var converted = await admin.PostAsJsonAsync($"/api/cash-movements/{movement.Id}/expense",
+            new ConvertCashMovementRequest(categoryId, null, null, null));
+        var expense = await converted.Content.ReadFromJsonAsync<ExpenseResponse>();
+        var linked = await admin.GetFromJsonAsync<List<CashMovementResponse>>($"/api/cash-sessions/{session.Id}/movements");
+        var cashierView = await cashier.GetFromJsonAsync<List<CashMovementResponse>>($"/api/cash-sessions/{session.Id}/movements");
+        var twice = await admin.PostAsJsonAsync($"/api/cash-movements/{movement.Id}/expense",
+            new ConvertCashMovementRequest(categoryId, null, null, null));
+        var byCashier = await cashier.PostAsJsonAsync($"/api/cash-movements/{movement.Id}/expense",
+            new ConvertCashMovementRequest(categoryId, null, null, null));
+        await admin.PostAsJsonAsync($"/api/expenses/{expense!.Id}/cancel", new CancelExpenseRequest("Era otra cosa"));
+        var current = await admin.CurrentCashSessionAsync();
+
+        Assert.Equal(HttpStatusCode.Created, converted.StatusCode);
+        Assert.Equal((75m, "Pago de gas", ExpensePaymentStatus.Paid, true), (expense.Amount, expense.Description, expense.PaymentStatus, expense.FromCashMovement));
+        Assert.Equal("already_expense", (await twice.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+        Assert.Equal(expense.Id, linked!.Single().ExpenseId);
+        Assert.Null(cashierView!.Single().ExpenseId);
+        Assert.Equal(HttpStatusCode.Forbidden, byCashier.StatusCode);
+        // The money did leave the register: cancelling the expense does not put it back.
+        Assert.Equal((75m, 0m), (current!.Withdrawals, current.Deposits));
+    }
+
+    [Fact]
+    public async Task Invalid_expenses_are_rejected()
+    {
+        var (admin, categoryId) = await SetupAsync();
+
+        var response = await admin.PostAsJsonAsync("/api/expenses",
+            new RecordExpenseRequest(Guid.NewGuid(), Today.AddDays(1), null, " ", 0m, null, null, "other", null,
+                new ExpensePaymentRequest(null, null, Today.AddDays(-400), "check", false), null));
+        var errors = (await response.Content.ReadFromJsonAsync<ValidationBody>())!.Errors;
+        var restDayWithoutPayee = await admin.PostAsJsonAsync("/api/expenses", Expense(categoryId, 100m, kind: ExpenseKind.RestDay));
+
+        Assert.Equal(["future_date"], errors["incurredOn"]);
+        Assert.Equal(["required"], errors["categoryId"]);
+        Assert.Equal(["required"], errors["description"]);
+        Assert.Equal(["must_be_positive"], errors["amount"]);
+        Assert.Equal(["invalid_type"], errors["kind"]);
+        Assert.Equal(["invalid_payment_method"], errors["payment.method"]);
+        Assert.Equal(["required"], (await restDayWithoutPayee.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["payee"]);
+    }
+
+    [Fact]
+    public async Task Sending_the_same_expense_twice_saves_it_once()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var request = Expense(categoryId, 99m, Paid());
+
+        var first = await admin.PostAsJsonAsync("/api/expenses", request);
+        var second = await admin.PostAsJsonAsync("/api/expenses", request);
+
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.OK), (first.StatusCode, second.StatusCode));
+        Assert.Equal((await first.Content.ReadFromJsonAsync<ExpenseResponse>())!.Id, (await second.Content.ReadFromJsonAsync<ExpenseResponse>())!.Id);
+    }
+
+    [Fact]
+    public async Task Expenses_are_admin_only()
+    {
+        var cashier = await factory.LoggedInCashierAsync();
+
+        var list = await cashier.GetAsync("/api/expenses");
+        var categories = await cashier.GetAsync("/api/expense-categories");
+        var balances = await cashier.GetAsync("/api/expenses/balances");
+
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden),
+            (list.StatusCode, categories.StatusCode, balances.StatusCode));
+    }
+}

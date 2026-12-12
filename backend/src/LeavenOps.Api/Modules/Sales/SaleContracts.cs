@@ -89,7 +89,8 @@ public record CancelSaleRequest(string? Reason);
 
 public record CashMovementRequest(string? Type, decimal? Amount, string? Reason);
 
-public record CashMovementResponse(Guid Id, string Type, decimal Amount, string Reason, DateTime CreatedAt, string CreatedByName);
+// ExpenseId: the confirmed expense recorded for this movement (admin only), so a withdrawal is converted once.
+public record CashMovementResponse(Guid Id, string Type, decimal Amount, string Reason, DateTime CreatedAt, string CreatedByName, Guid? ExpenseId = null);
 
 public record CloseCashSessionRequest(decimal? CountedCash, string? Notes);
 

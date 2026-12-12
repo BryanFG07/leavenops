@@ -363,6 +363,489 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.Expense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateOnly>("IncurredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("incurred_on");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Number"));
+
+                    b.Property<decimal>("PaidAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("paid_amount");
+
+                    b.Property<string>("Payee")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("payee");
+
+                    b.Property<string>("PayeeKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("payee_key");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payment_status");
+
+                    b.Property<string>("Period")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("period");
+
+                    b.Property<Guid?>("RecurringExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurring_expense_id");
+
+                    b.Property<Guid?>("SourceCashMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_cash_movement_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expenses");
+
+                    b.HasIndex("CancelledById")
+                        .HasDatabaseName("ix_expenses_cancelled_by_id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_expenses_category_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_expenses_created_by_id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expenses_idempotency_key");
+
+                    b.HasIndex("IncurredOn")
+                        .HasDatabaseName("ix_expenses_incurred_on");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expenses_number");
+
+                    b.HasIndex("PayeeKey")
+                        .HasDatabaseName("ix_expenses_payee_key");
+
+                    b.HasIndex("SourceCashMovementId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expenses_source_cash_movement")
+                        .HasFilter("source_cash_movement_id IS NOT NULL AND status = 'confirmed'");
+
+                    b.HasIndex("SupplierId")
+                        .HasDatabaseName("ix_expenses_supplier_id");
+
+                    b.HasIndex("RecurringExpenseId", "Period")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expenses_recurring_period")
+                        .HasFilter("recurring_expense_id IS NOT NULL AND status = 'confirmed'");
+
+                    b.ToTable("expenses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_expenses_amounts", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount");
+
+                            t.HasCheckConstraint("ck_expenses_cancellation", "(status = 'cancelled') = (cancelled_at IS NOT NULL AND cancelled_by_id IS NOT NULL AND cancel_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_expenses_kind", "kind IN ('regular', 'rest_day')");
+
+                            t.HasCheckConstraint("ck_expenses_payment_status", "(payment_status = 'pending' AND paid_amount = 0) OR (payment_status = 'partial' AND paid_amount > 0 AND paid_amount < amount) OR (payment_status = 'paid' AND paid_amount = amount)");
+
+                            t.HasCheckConstraint("ck_expenses_status", "status IN ('confirmed', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.ExpenseCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name_key");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expense_categories");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_expense_categories_name_key");
+
+                    b.ToTable("expense_categories", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_expense_categories_type", "type IN ('operating', 'non_operating')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000001"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Renta",
+                            NameKey = "renta",
+                            SortOrder = 1,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000002"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Luz",
+                            NameKey = "luz",
+                            SortOrder = 2,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000003"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Agua",
+                            NameKey = "agua",
+                            SortOrder = 3,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000004"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Gas",
+                            NameKey = "gas",
+                            SortOrder = 4,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000005"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Sueldos",
+                            NameKey = "sueldos",
+                            SortOrder = 5,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000006"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Internet y teléfono",
+                            NameKey = "internet y telefono",
+                            SortOrder = 6,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000007"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Limpieza",
+                            NameKey = "limpieza",
+                            SortOrder = 7,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000008"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Mantenimiento",
+                            NameKey = "mantenimiento",
+                            SortOrder = 8,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000009"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Otros",
+                            NameKey = "otros",
+                            SortOrder = 9,
+                            Type = "operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("019ac8a0-0000-7000-8000-000000000010"),
+                            CreatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Retiro del dueño",
+                            NameKey = "retiro del dueno",
+                            SortOrder = 10,
+                            Type = "non_operating",
+                            UpdatedAt = new DateTime(2026, 11, 28, 0, 0, 0, 0, DateTimeKind.Utc)
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.ExpensePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CashMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cash_movement_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expense_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("method");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<Guid?>("PaymentGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_group_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expense_payments");
+
+                    b.HasIndex("CashMovementId")
+                        .HasDatabaseName("ix_expense_payments_cash_movement_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_expense_payments_created_by_id");
+
+                    b.HasIndex("ExpenseId")
+                        .HasDatabaseName("ix_expense_payments_expense_id");
+
+                    b.ToTable("expense_payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_expense_payments_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_expense_payments_cash", "cash_movement_id IS NULL OR method = 'cash'");
+
+                            t.HasCheckConstraint("ck_expense_payments_method", "method IN ('cash', 'transfer', 'card')");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.RecurringExpense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DayOfMonth")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_month");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Payee")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("payee");
+
+                    b.Property<decimal>("SuggestedAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("suggested_amount");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recurring_expenses");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_recurring_expenses_category_id");
+
+                    b.ToTable("recurring_expenses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_recurring_expenses_amount", "suggested_amount > 0");
+
+                            t.HasCheckConstraint("ck_recurring_expenses_day", "day_of_month BETWEEN 1 AND 28");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.RecurringExpenseSkip", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("period");
+
+                    b.Property<Guid>("RecurringExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurring_expense_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recurring_expense_skips");
+
+                    b.HasIndex("RecurringExpenseId", "Period")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recurring_expense_skips_recurring_expense_id_period");
+
+                    b.ToTable("recurring_expense_skips", (string)null);
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.InventoryMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1334,6 +1817,102 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Unit");
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.Expense", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CancelledBy")
+                        .WithMany()
+                        .HasForeignKey("CancelledById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_expenses_users_cancelled_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.ExpenseCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_expenses_expense_categories_category_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_expenses_users_created_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.RecurringExpense", null)
+                        .WithMany()
+                        .HasForeignKey("RecurringExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_expenses_recurring_expenses_recurring_expense_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Sales.CashMovement", null)
+                        .WithMany()
+                        .HasForeignKey("SourceCashMovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_expenses_cash_movements_source_cash_movement_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_expenses_suppliers_supplier_id");
+
+                    b.Navigation("CancelledBy");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.ExpensePayment", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Sales.CashMovement", null)
+                        .WithMany()
+                        .HasForeignKey("CashMovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_expense_payments_cash_movements_cash_movement_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_expense_payments_users_created_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.Expense", null)
+                        .WithMany("Payments")
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_expense_payments_expenses_expense_id");
+
+                    b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.RecurringExpense", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.ExpenseCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurring_expenses_expense_categories_category_id");
+
+                    b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.RecurringExpenseSkip", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.RecurringExpense", null)
+                        .WithMany()
+                        .HasForeignKey("RecurringExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurring_expense_skips_recurring_expenses_recurring_expens");
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.InventoryMovement", b =>
                 {
                     b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
@@ -1579,6 +2158,11 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_sale_payments_sales_sale_id");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.Expense", b =>
+                {
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("LeavenOps.Api.Modules.Inventory.StockCount", b =>

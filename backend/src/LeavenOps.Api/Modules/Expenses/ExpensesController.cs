@@ -1,0 +1,495 @@
+using LeavenOps.Api.Modules.Auth;
+using LeavenOps.Api.Modules.Sales;
+using LeavenOps.Api.Shared.Persistence;
+using LeavenOps.Api.Shared.Text;
+using LeavenOps.Api.Shared.Time;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace LeavenOps.Api.Modules.Expenses;
+
+// Expenses are admin-only (P1). Section 5 of docs/e4-gastos.md.
+[ApiController]
+[Route("api/expenses")]
+[Authorize(Policy = AuthPolicies.AdminOnly)]
+public class ExpensesController(AppDbContext db, BusinessClock clock) : ControllerBase
+{
+    public const int MaxAgeDays = 365;
+    public const int WorkDaysPerWeek = 6;
+
+    // POST /api/expenses
+    // Idempotent. Without a payment the expense is recorded as pending.
+    [HttpPost]
+    public async Task<ActionResult<ExpenseResponse>> Store(RecordExpenseRequest request)
+    {
+        if (request.IdempotencyKey is null || request.IdempotencyKey == Guid.Empty)
+        {
+            ModelState.AddModelError("idempotencyKey", "required");
+            return ValidationProblem(ModelState);
+        }
+        if (await Full().SingleOrDefaultAsync(e => e.IdempotencyKey == request.IdempotencyKey) is { } existing)
+        {
+            return Ok(ExpenseResponse.From(existing));
+        }
+
+        var today = clock.Today;
+        var incurredOn = request.IncurredOn ?? today;
+        if (incurredOn > today) ModelState.AddModelError("incurredOn", "future_date");
+        else if (incurredOn < today.AddDays(-MaxAgeDays)) ModelState.AddModelError("incurredOn", "too_old");
+
+        var category = request.CategoryId is null ? null : await db.ExpenseCategories.SingleOrDefaultAsync(c => c.Id == request.CategoryId);
+        if (category is null) ModelState.AddModelError("categoryId", request.CategoryId is null ? "required" : "not_found");
+        else if (!category.IsActive) ModelState.AddModelError("categoryId", "inactive");
+
+        var description = CleanDescription(request.Description);
+        var amount = ValidateAmount(request.Amount);
+        var payee = CleanPayee(request.Payee);
+        var notes = CleanNotes(request.Notes);
+        var kind = request.Kind ?? ExpenseKind.Regular;
+        if (!ExpenseKind.IsValid(kind)) ModelState.AddModelError("kind", "invalid_type");
+        if (kind == ExpenseKind.RestDay && payee is null) ModelState.AddModelError("payee", "required");
+        if (request.SupplierId is not null && !await db.Suppliers.AnyAsync(s => s.Id == request.SupplierId))
+        {
+            ModelState.AddModelError("supplierId", "not_found");
+        }
+        RecurringExpense? recurring = null;
+        if (request.RecurringExpenseId is not null)
+        {
+            recurring = await db.RecurringExpenses.SingleOrDefaultAsync(r => r.Id == request.RecurringExpenseId);
+            if (recurring is null) ModelState.AddModelError("recurringExpenseId", "not_found");
+        }
+
+        var payment = request.Payment is null ? null : ExpensePayments.Validate(request.Payment, "payment.", incurredOn, today, ModelState);
+        if (payment?.Amount > amount) ModelState.AddModelError("payment.amount", "exceeds_balance");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var expense = new Expense
+        {
+            IncurredOn = incurredOn,
+            CategoryId = category!.Id,
+            Description = description,
+            Amount = amount!.Value,
+            Payee = payee,
+            PayeeKey = payee is null ? null : NameKey.From(payee),
+            SupplierId = request.SupplierId,
+            Kind = kind,
+            Notes = notes,
+            RecurringExpenseId = recurring?.Id,
+            Period = recurring is null ? null : incurredOn.ToString("yyyy-MM"),
+            IdempotencyKey = request.IdempotencyKey.Value,
+            CreatedById = UserId,
+            CreatedAt = clock.UtcNow,
+        };
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        try
+        {
+            CashSession? session = null;
+            if (payment?.FromCashRegister == true)
+            {
+                (session, var error) = await ExpensePayments.LockOpenRegisterAsync(db, today);
+                if (error is not null) return Conflict(new { error });
+            }
+
+            db.Expenses.Add(expense);
+            await db.SaveChangesAsync();
+
+            if (payment is not null)
+            {
+                var paid = payment.Amount ?? expense.Amount;
+                var movement = session is null ? null : ExpensePayments.AddMovement(db, session.Id, CashMovementType.Withdrawal, paid,
+                    $"Gasto {expense.Folio}: {expense.Description}", UserId, clock.UtcNow);
+                ExpensePayments.Pay(expense, paid, payment, movement?.Id, null, UserId, clock.UtcNow);
+                await db.SaveChangesAsync();
+            }
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation("ix_expenses_idempotency_key"))
+        {
+            await transaction.RollbackAsync();
+            db.ChangeTracker.Clear();
+            return Ok(ExpenseResponse.From((await Full().SingleAsync(e => e.IdempotencyKey == request.IdempotencyKey))));
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation("ix_expenses_recurring_period"))
+        {
+            await transaction.RollbackAsync();
+            return Conflict(new { error = "already_recorded_this_month" });
+        }
+
+        db.ChangeTracker.Clear();
+        return Created($"/api/expenses/{expense.Id}", ExpenseResponse.From((await LoadAsync(expense.Id))!));
+    }
+
+    // GET /api/expenses?from=&to=&categoryId=&status=&paymentStatus=&payee=
+    // Defaults to the current month.
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<ExpenseSummaryResponse>>> Index(
+        DateOnly? from, DateOnly? to, Guid? categoryId, string? status, string? paymentStatus, string? payee)
+    {
+        var today = clock.Today;
+        var start = from ?? new DateOnly(today.Year, today.Month, 1);
+        var end = to ?? start.AddMonths(1).AddDays(-1);
+        if (start > end) ModelState.AddModelError("from", "invalid_range");
+        else if (end.DayNumber - start.DayNumber >= CashSessionsController.MaxHistoryDays) ModelState.AddModelError("from", "range_too_long");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var query = db.Expenses.AsNoTracking().Where(e => e.IncurredOn >= start && e.IncurredOn <= end);
+        if (categoryId is not null) query = query.Where(e => e.CategoryId == categoryId);
+        if (status is not null) query = query.Where(e => e.Status == status);
+        if (paymentStatus is not null) query = query.Where(e => e.PaymentStatus == paymentStatus);
+        if (!string.IsNullOrWhiteSpace(payee))
+        {
+            var key = NameKey.From(payee);
+            query = query.Where(e => e.PayeeKey == key);
+        }
+
+        var rows = await query.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number)
+            .Select(e => new
+            {
+                e.Id, e.Number, e.IncurredOn, CategoryName = e.Category.Name, CategoryType = e.Category.Type, e.Description,
+                e.Payee, e.Amount, e.PaidAmount, e.PaymentStatus, e.Kind, e.Status,
+            })
+            .ToListAsync();
+        return rows.Select(e => new ExpenseSummaryResponse(e.Id, Expense.FormatFolio(e.Number), e.IncurredOn, e.CategoryName,
+            e.CategoryType, e.Description, e.Payee, e.Amount, e.Amount - e.PaidAmount, e.PaymentStatus, e.Kind, e.Status)).ToList();
+    }
+
+    // GET /api/expenses/{id}
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<ExpenseResponse>> Show(Guid id)
+    {
+        var expense = await LoadAsync(id);
+        return expense is null ? NotFound() : ExpenseResponse.From(expense);
+    }
+
+    // PATCH /api/expenses/{id}
+    // Corrects description, payee and notes only; amounts never change.
+    [HttpPatch("{id:guid}")]
+    public async Task<ActionResult<ExpenseResponse>> Update(Guid id, UpdateExpenseRequest request)
+    {
+        var expense = await db.Expenses.SingleOrDefaultAsync(e => e.Id == id);
+        if (expense is null) return NotFound();
+
+        if (request.Description is not null) expense.Description = CleanDescription(request.Description);
+        if (request.Payee is not null)
+        {
+            var payee = CleanPayee(request.Payee);
+            if (payee is null && expense.Kind == ExpenseKind.RestDay) ModelState.AddModelError("payee", "required");
+            expense.Payee = payee;
+            expense.PayeeKey = payee is null ? null : NameKey.From(payee);
+        }
+        if (request.Notes is not null) expense.Notes = CleanNotes(request.Notes);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        return ExpenseResponse.From((await LoadAsync(id))!);
+    }
+
+    // POST /api/expenses/{id}/payments
+    // A full or partial payment (an advance). Idempotent through its key.
+    [HttpPost("{id:guid}/payments")]
+    public async Task<ActionResult<ExpenseResponse>> AddPayment(Guid id, ExpensePaymentRequest request)
+    {
+        if (request.IdempotencyKey is null || request.IdempotencyKey == Guid.Empty)
+        {
+            ModelState.AddModelError("idempotencyKey", "required");
+            return ValidationProblem(ModelState);
+        }
+        if (await db.ExpensePayments.AnyAsync(p => p.PaymentGroupId == request.IdempotencyKey))
+        {
+            var replay = await LoadAsync(id);
+            return replay is null ? NotFound() : ExpenseResponse.From(replay);
+        }
+
+        var today = clock.Today;
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var expense = await db.Expenses.FromSql($"SELECT * FROM expenses WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync();
+        if (expense is null) return NotFound();
+        if (expense.Status == ExpenseStatus.Cancelled) return Conflict(new { error = "expense_cancelled" });
+        if (expense.Balance == 0) return Conflict(new { error = "already_paid" });
+
+        var payment = ExpensePayments.Validate(request, "", expense.IncurredOn, today, ModelState);
+        if (payment?.Amount > expense.Balance) ModelState.AddModelError("amount", "exceeds_balance");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var amount = payment!.Amount ?? expense.Balance;
+        CashMovement? movement = null;
+        if (payment.FromCashRegister)
+        {
+            var (session, error) = await ExpensePayments.LockOpenRegisterAsync(db, today);
+            if (error is not null) return Conflict(new { error });
+            movement = ExpensePayments.AddMovement(db, session!.Id, CashMovementType.Withdrawal, amount,
+                $"Pago gasto {expense.Folio}: {expense.Description}", UserId, clock.UtcNow);
+        }
+        ExpensePayments.Pay(expense, amount, payment, movement?.Id, request.IdempotencyKey, UserId, clock.UtcNow);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        db.ChangeTracker.Clear();
+        return ExpenseResponse.From((await LoadAsync(id))!);
+    }
+
+    // GET /api/expenses/balances
+    // What is still owed to each payee ("Le debes $X"), across all their pending expenses.
+    [HttpGet("balances")]
+    public async Task<IEnumerable<PayeeBalanceResponse>> Balances()
+    {
+        var rows = await Owed().AsNoTracking()
+            .Select(e => new { e.PayeeKey, e.Payee, e.Amount, e.PaidAmount, e.IncurredOn, e.Number })
+            .ToListAsync();
+        return rows.GroupBy(r => r.PayeeKey!)
+            .Select(g => new PayeeBalanceResponse(
+                g.OrderByDescending(r => r.Number).First().Payee!,
+                g.Sum(r => r.Amount - r.PaidAmount),
+                g.Count(),
+                g.Min(r => r.IncurredOn)))
+            .OrderBy(b => b.Payee)
+            .ToList();
+    }
+
+    // GET /api/expenses/week?payee=&date=
+    // The payee's week (Monday to Sunday) and the suggested rest day: daily pay × days worked ÷ 6.
+    [HttpGet("week")]
+    public async Task<ActionResult<PayeeWeekResponse>> Week(string? payee, DateOnly? date)
+    {
+        var clean = CleanPayee(payee);
+        if (clean is null) ModelState.AddModelError("payee", "required");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var key = NameKey.From(clean);
+        var day = date ?? clock.Today;
+        var start = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+        var end = start.AddDays(6);
+
+        var week = await db.Expenses.AsNoTracking()
+            .Where(e => e.PayeeKey == key && e.Status == ExpenseStatus.Confirmed && e.IncurredOn >= start && e.IncurredOn <= end)
+            .Select(e => new { e.Kind, e.IncurredOn, e.Amount, e.Number })
+            .ToListAsync();
+        var worked = week.Where(e => e.Kind == ExpenseKind.Regular).ToList();
+        var daysWorked = worked.Select(e => e.IncurredOn).Distinct().Count();
+        decimal? dailyRate = worked.Count == 0 ? null : worked.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number).First().Amount;
+        decimal? suggested = dailyRate is null
+            ? null
+            : Math.Round(dailyRate.Value * daysWorked / WorkDaysPerWeek, 2, MidpointRounding.AwayFromZero);
+        var owed = await Owed().Where(e => e.PayeeKey == key).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
+        var name = await db.Expenses.Where(e => e.PayeeKey == key).OrderByDescending(e => e.Number).Select(e => e.Payee).FirstOrDefaultAsync();
+
+        return new PayeeWeekResponse(name ?? clean!, start, end, daysWorked, dailyRate, suggested,
+            week.Any(e => e.Kind == ExpenseKind.RestDay), owed);
+    }
+
+    // POST /api/expenses/pay-balance
+    // Pays what is owed to a payee, oldest expense first, with one register withdrawal ("Pagar semana").
+    [HttpPost("pay-balance")]
+    public async Task<ActionResult<PayBalanceResponse>> PayBalance(PayBalanceRequest request)
+    {
+        var payee = CleanPayee(request.Payee);
+        if (payee is null) ModelState.AddModelError("payee", "required");
+        if (request.IdempotencyKey is null || request.IdempotencyKey == Guid.Empty) ModelState.AddModelError("idempotencyKey", "required");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var key = NameKey.From(payee);
+        if (await db.ExpensePayments.AnyAsync(p => p.PaymentGroupId == request.IdempotencyKey))
+        {
+            return await BalanceResultAsync(key, payee!, request.IdempotencyKey!.Value);
+        }
+
+        var today = clock.Today;
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var pending = await db.Expenses
+            .FromSql($"""
+                SELECT * FROM expenses
+                WHERE payee_key = {key} AND status = 'confirmed' AND paid_amount < amount
+                ORDER BY incurred_on, number
+                FOR UPDATE
+                """)
+            .ToListAsync();
+        var owed = pending.Sum(e => e.Balance);
+        if (owed == 0) return Conflict(new { error = "nothing_owed" });
+
+        var payment = ExpensePayments.Validate(
+            new ExpensePaymentRequest(request.IdempotencyKey, request.Amount, request.PaidOn, request.Method, request.FromCashRegister),
+            "", pending.Max(e => e.IncurredOn), today, ModelState);
+        if (payment?.Amount > owed) ModelState.AddModelError("amount", "exceeds_balance");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var total = payment!.Amount ?? owed;
+        CashMovement? movement = null;
+        if (payment.FromCashRegister)
+        {
+            var (session, error) = await ExpensePayments.LockOpenRegisterAsync(db, today);
+            if (error is not null) return Conflict(new { error });
+            movement = ExpensePayments.AddMovement(db, session!.Id, CashMovementType.Withdrawal, total, $"Pago a {payee}", UserId, clock.UtcNow);
+        }
+
+        var left = total;
+        foreach (var expense in pending.OrderBy(e => e.IncurredOn).ThenBy(e => e.Number))
+        {
+            if (left == 0) break;
+            var part = Math.Min(left, expense.Balance);
+            ExpensePayments.Pay(expense, part, payment, movement?.Id, request.IdempotencyKey, UserId, clock.UtcNow);
+            left -= part;
+        }
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        db.ChangeTracker.Clear();
+        return await BalanceResultAsync(key, payee!, request.IdempotencyKey!.Value);
+    }
+
+    // POST /api/expenses/{id}/cancel
+    // Cash that left the register for this expense goes back with a deposit while that register is
+    // open. A closed register is never recalculated. A converted withdrawal is left as it was: that
+    // money did leave the register.
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<ActionResult<ExpenseResponse>> Cancel(Guid id, CancelExpenseRequest request)
+    {
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length == 0) ModelState.AddModelError("reason", "required");
+        else if (reason.Length > Expense.ReasonMaxLength) ModelState.AddModelError("reason", "too_long");
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var expense = await db.Expenses.FromSql($"SELECT * FROM expenses WHERE id = {id} FOR UPDATE")
+            .Include(e => e.Payments).SingleOrDefaultAsync();
+        if (expense is null) return NotFound();
+        if (expense.Status == ExpenseStatus.Cancelled) return Conflict(new { error = "already_cancelled" });
+
+        expense.Status = ExpenseStatus.Cancelled;
+        expense.CancelledAt = clock.UtcNow;
+        expense.CancelledById = UserId;
+        expense.CancelReason = reason;
+
+        var fromRegister = expense.Payments
+            .Where(p => p.CashMovementId is not null && p.CashMovementId != expense.SourceCashMovementId)
+            .GroupBy(p => p.CashMovementId!.Value)
+            .Select(g => new { MovementId = g.Key, Amount = g.Sum(p => p.Amount) })
+            .ToList();
+        foreach (var refund in fromRegister)
+        {
+            var sessionId = await db.CashMovements.Where(m => m.Id == refund.MovementId).Select(m => m.CashSessionId).SingleAsync();
+            var session = await db.CashSessions.FromSql($"SELECT * FROM cash_sessions WHERE id = {sessionId} FOR UPDATE").SingleAsync();
+            if (session.Status != CashSessionStatus.Open) continue;
+            ExpensePayments.AddMovement(db, session.Id, CashMovementType.Deposit, refund.Amount,
+                $"Cancelación gasto {expense.Folio}", UserId, clock.UtcNow);
+        }
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        db.ChangeTracker.Clear();
+        return ExpenseResponse.From((await LoadAsync(id))!);
+    }
+
+    // POST /api/cash-movements/{id}/expense
+    // "Convertir en gasto": records a cashier's withdrawal as a paid cash expense, linked to it, without
+    // another register movement. A withdrawal becomes at most one confirmed expense.
+    [HttpPost("/api/cash-movements/{id:guid}/expense")]
+    public async Task<ActionResult<ExpenseResponse>> ConvertMovement(Guid id, ConvertCashMovementRequest request)
+    {
+        var movement = await db.CashMovements.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id);
+        if (movement is null) return NotFound();
+        if (movement.Type != CashMovementType.Withdrawal) return Conflict(new { error = "not_a_withdrawal" });
+        var alreadyExpense = await db.Expenses.AnyAsync(e => e.Status == ExpenseStatus.Confirmed
+            && (e.SourceCashMovementId == id || e.Payments.Any(p => p.CashMovementId == id)));
+        if (alreadyExpense) return Conflict(new { error = "already_expense" });
+
+        var category = request.CategoryId is null ? null : await db.ExpenseCategories.SingleOrDefaultAsync(c => c.Id == request.CategoryId);
+        if (category is null) ModelState.AddModelError("categoryId", request.CategoryId is null ? "required" : "not_found");
+        else if (!category.IsActive) ModelState.AddModelError("categoryId", "inactive");
+        var description = CleanDescription(string.IsNullOrWhiteSpace(request.Description) ? movement.Reason : request.Description);
+        var payee = CleanPayee(request.Payee);
+        var notes = CleanNotes(request.Notes);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var day = await db.CashSessions.Where(s => s.Id == movement.CashSessionId).Select(s => s.BusinessDate).SingleAsync();
+        var expense = new Expense
+        {
+            IncurredOn = day,
+            CategoryId = category!.Id,
+            Description = description,
+            Amount = movement.Amount,
+            Payee = payee,
+            PayeeKey = payee is null ? null : NameKey.From(payee),
+            Notes = notes,
+            SourceCashMovementId = id,
+            IdempotencyKey = Guid.CreateVersion7(),
+            CreatedById = UserId,
+            CreatedAt = clock.UtcNow,
+        };
+        ExpensePayments.Pay(expense, movement.Amount,
+            new ExpensePayments.Validated(movement.Amount, day, ExpensePaymentMethod.Cash, true), id, null, UserId, clock.UtcNow);
+        db.Expenses.Add(expense);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation("ix_expenses_source_cash_movement"))
+        {
+            return Conflict(new { error = "already_expense" });
+        }
+
+        db.ChangeTracker.Clear();
+        return Created($"/api/expenses/{expense.Id}", ExpenseResponse.From((await LoadAsync(expense.Id))!));
+    }
+
+    private Guid UserId => AuthClaims.GetUserId(User)!.Value;
+
+    private IQueryable<Expense> Owed() =>
+        db.Expenses.Where(e => e.PayeeKey != null && e.Status == ExpenseStatus.Confirmed && e.PaidAmount < e.Amount);
+
+    private async Task<PayBalanceResponse> BalanceResultAsync(string key, string payee, Guid groupId)
+    {
+        var paid = await db.ExpensePayments.Where(p => p.PaymentGroupId == groupId).SumAsync(p => p.Amount);
+        var owed = await Owed().Where(e => e.PayeeKey == key).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
+        var ids = await db.ExpensePayments.Where(p => p.PaymentGroupId == groupId).Select(p => p.ExpenseId).ToListAsync();
+        var expenses = await db.Expenses.AsNoTracking().Where(e => ids.Contains(e.Id)).Include(e => e.Category)
+            .OrderBy(e => e.IncurredOn).ThenBy(e => e.Number).ToListAsync();
+        return new PayBalanceResponse(payee, paid, owed, expenses.Select(e => new ExpenseSummaryResponse(e.Id, e.Folio, e.IncurredOn,
+            e.Category.Name, e.Category.Type, e.Description, e.Payee, e.Amount, e.Balance, e.PaymentStatus, e.Kind, e.Status)).ToList());
+    }
+
+    private IQueryable<Expense> Full() => db.Expenses.AsNoTracking()
+        .Include(e => e.Category).Include(e => e.Supplier).Include(e => e.CreatedBy).Include(e => e.CancelledBy)
+        .Include(e => e.Payments).ThenInclude(p => p.CreatedBy)
+        .AsSplitQuery();
+
+    private Task<Expense?> LoadAsync(Guid id) => Full().SingleOrDefaultAsync(e => e.Id == id);
+
+    private string CleanDescription(string? value)
+    {
+        var clean = NameKey.Clean(value);
+        if (clean.Length == 0) ModelState.AddModelError("description", "required");
+        else if (clean.Length > Expense.DescriptionMaxLength) ModelState.AddModelError("description", "too_long");
+        return clean;
+    }
+
+    private string? CleanPayee(string? value)
+    {
+        var clean = NameKey.Clean(value);
+        if (clean.Length > Expense.PayeeMaxLength) ModelState.AddModelError("payee", "too_long");
+        return clean.Length == 0 ? null : clean;
+    }
+
+    private string? CleanNotes(string? value)
+    {
+        var clean = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (clean?.Length > Expense.NotesMaxLength) ModelState.AddModelError("notes", "too_long");
+        return clean;
+    }
+
+    private decimal? ValidateAmount(decimal? amount)
+    {
+        if (amount is null)
+        {
+            ModelState.AddModelError("amount", "required");
+            return null;
+        }
+        var rounded = Math.Round(amount.Value, 2, MidpointRounding.AwayFromZero);
+        if (rounded <= 0) ModelState.AddModelError("amount", "must_be_positive");
+        else if (rounded > ExpensePayments.MaxAmount) ModelState.AddModelError("amount", "too_large");
+        return rounded;
+    }
+}
