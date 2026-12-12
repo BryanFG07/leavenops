@@ -6,7 +6,9 @@ import { SuppliersPage } from './catalog/SuppliersPage'
 import { CountDetailPage, CountsPage } from './inventory/CountsPage'
 import { ExpenseCategoriesPage } from './expenses/CategoriesPage'
 import { ExpenseDetailPage } from './expenses/ExpenseDetailPage'
+import { ExpenseReportsPage } from './expenses/ExpenseReportsPage'
 import { ExpensesPage } from './expenses/ExpensesPage'
+import { RecurringPage } from './expenses/RecurringPage'
 import { NewExpensePage } from './expenses/NewExpensePage'
 import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
@@ -75,6 +77,8 @@ export const routes = [
           { index: true, element: <ExpensesPage /> },
           { path: 'nuevo', element: <NewExpensePage /> },
           { path: 'categorias', element: <ExpenseCategoriesPage /> },
+          { path: 'recurrentes', element: <RecurringPage /> },
+          { path: 'consultas', element: <ExpenseReportsPage /> },
           { path: ':id', element: <ExpenseDetailPage /> },
         ],
       },

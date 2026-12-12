@@ -7,6 +7,7 @@ import { generalError } from '../lib/messages'
 import { toCents } from '../lib/money'
 import { ExpensesTabs } from './ExpensesTabs'
 import { useBalances, useExpenses, usePendingExpenses } from './expensesApi'
+import { useDueRecurring, useSkipRecurring } from './recurringApi'
 import { PayWeekSheet } from './PayWeekSheet'
 import { paymentStatusLabels, type ExpenseSummary } from './types'
 
@@ -28,6 +29,8 @@ export function ExpensesPage() {
   const pending = usePendingExpenses(yearAgo(today), today)
   const balances = useBalances()
   const [paying, setPaying] = useState<string | null>(null)
+  const due = useDueRecurring()
+  const skip = useSkipRecurring()
 
   const confirmed = (expenses.data ?? []).filter((e) => e.status === 'confirmed')
   const totalCents = confirmed.reduce((sum, e) => sum + toCents(e.amount), 0)
@@ -40,10 +43,23 @@ export function ExpensesPage() {
         + Gasto
       </Link>
 
-      {((balances.data?.length ?? 0) > 0 || withoutPayee.length > 0) && (
+      {((balances.data?.length ?? 0) > 0 || withoutPayee.length > 0 || (due.data?.length ?? 0) > 0) && (
         <section aria-label="Pendientes" className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <h2 className="font-semibold text-coffee-800">Pendientes</h2>
           <ul className="mt-2 space-y-2">
+            {due.data?.map((d) => (
+              <li key={d.template.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3">
+                <span>
+                  <span className="font-semibold text-coffee-800">{d.template.description}</span>
+                  <span className="block text-sm text-coffee-600">Recurrente · día {d.template.dayOfMonth} · sugerido {formatMoney(d.template.suggestedAmount)}</span>
+                </span>
+                <span className="flex gap-2">
+                  <Link to={`/gastos/nuevo?plantilla=${d.template.id}&fecha=${d.suggestedDate}`}
+                    className="inline-flex min-h-12 items-center rounded-xl bg-coffee-800 px-4 font-semibold text-cream-50">Registrar</Link>
+                  <Button variant="ghost" onClick={() => skip.mutate({ id: d.template.id, period: d.period })}>Omitir este mes</Button>
+                </span>
+              </li>
+            ))}
             {balances.data?.map((b) => (
               <li key={b.payee} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3">
                 <span>

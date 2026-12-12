@@ -65,6 +65,7 @@ const errorMessages: Record<string, string> = {
   already_recorded_this_month: 'Ese gasto recurrente ya se registró este mes.',
   file_too_large: 'El archivo pesa más de 5 MB.',
   invalid_file_type: 'Solo fotos (JPG, PNG, WebP) o PDF.',
+  invalid_day: 'Elige un día del 1 al 28.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 

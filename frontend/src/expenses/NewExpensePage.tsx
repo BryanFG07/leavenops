@@ -8,6 +8,7 @@ import { decimalInput } from '../lib/format'
 import { errorMessage, fieldError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
 import { useExpense, useExpenseCategories, useRecordExpense } from './expensesApi'
+import { useRecurringExpenses, type RecurringExpense } from './recurringApi'
 import { PaymentFields, type PaymentDraft } from './PaymentFields'
 import type { Expense } from './types'
 
@@ -15,22 +16,31 @@ import type { Expense } from './types'
 export function NewExpensePage() {
   const [params] = useSearchParams()
   const repeatId = params.get('repetir') ?? undefined
+  const templateId = params.get('plantilla')
   const source = useExpense(repeatId)
+  const templates = useRecurringExpenses()
+  const template = templateId ? templates.data?.find((t) => t.id === templateId) : undefined
 
-  if (repeatId && source.isPending) return <><ExpensesTabs /><p className="text-coffee-600">Cargando…</p></>
-  return <ExpenseForm key={source.data?.id ?? 'new'} source={source.data} />
+  if ((repeatId && source.isPending) || (templateId && templates.isPending)) {
+    return <><ExpensesTabs /><p className="text-coffee-600">Cargando…</p></>
+  }
+  return (
+    <ExpenseForm key={source.data?.id ?? template?.id ?? 'new'} source={source.data} template={template}
+      date={params.get('fecha') ?? undefined} />
+  )
 }
 
-function ExpenseForm({ source }: { source?: Expense }) {
+// From a recurring template: same fields prefilled, so confirming takes one more tap.
+function ExpenseForm({ source, template, date }: { source?: Expense; template?: RecurringExpense; date?: string }) {
   const navigate = useNavigate()
   const categories = useExpenseCategories()
   const record = useRecordExpense()
   const [idempotencyKey] = useState(() => crypto.randomUUID())
-  const [categoryId, setCategoryId] = useState(source?.categoryId ?? '')
-  const [amount, setAmount] = useState(source ? Number(source.amount).toFixed(2) : '')
-  const [description, setDescription] = useState(source?.description ?? '')
-  const [payee, setPayee] = useState(source?.payee ?? '')
-  const [incurredOn, setIncurredOn] = useState(businessToday())
+  const [categoryId, setCategoryId] = useState(source?.categoryId ?? template?.categoryId ?? '')
+  const [amount, setAmount] = useState(source ? Number(source.amount).toFixed(2) : template ? Number(template.suggestedAmount).toFixed(2) : '')
+  const [description, setDescription] = useState(source?.description ?? template?.description ?? '')
+  const [payee, setPayee] = useState(source?.payee ?? template?.payee ?? '')
+  const [incurredOn, setIncurredOn] = useState(template && date ? date : businessToday())
   const [paid, setPaid] = useState(source ? source.paymentStatus === 'paid' : true)
   const [payment, setPayment] = useState<PaymentDraft>({ method: 'cash', fromCashRegister: false })
   const [notes, setNotes] = useState('')
@@ -49,6 +59,7 @@ function ExpenseForm({ source }: { source?: Expense }) {
       payee: payee.trim() || null,
       kind: 'regular',
       notes: notes.trim() || null,
+      recurringExpenseId: template?.id ?? null,
       payment: paid
         ? { idempotencyKey: crypto.randomUUID(), amount: null, paidOn: null, method: payment.method, fromCashRegister: payment.fromCashRegister }
         : null,
@@ -62,7 +73,7 @@ function ExpenseForm({ source }: { source?: Expense }) {
     <div>
       <ExpensesTabs />
       <form onSubmit={submit} className="mx-auto max-w-lg space-y-4 rounded-2xl border border-cream-200 bg-white p-5">
-        <h2 className="font-display text-2xl font-bold text-coffee-800">{source ? 'Repetir gasto' : 'Nuevo gasto'}</h2>
+        <h2 className="font-display text-2xl font-bold text-coffee-800">{source ? 'Repetir gasto' : template ? 'Gasto recurrente' : 'Nuevo gasto'}</h2>
 
         <fieldset>
           <legend className="mb-1.5 text-sm font-medium text-coffee-800">Categoría</legend>
