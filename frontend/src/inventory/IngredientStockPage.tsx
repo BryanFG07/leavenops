@@ -72,10 +72,10 @@ function MovementRow({ movement: m, unitCode }: { movement: Movement; unitCode: 
         </button>
       )}
       {reversing && (
-        <form className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end" noValidate
+        <form className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end"
           onSubmit={(e) => { e.preventDefault(); reverse.mutate({ id: m.id, reason }, { onSuccess: () => setReversing(false) }) }}>
           <div className="flex-1">
-            <TextField id={`reverse-${m.id}`} label="Motivo de la reversa" value={reason}
+            <TextField id={`reverse-${m.id}`} label="Motivo de la reversa" required maxLength={300} value={reason}
               error={fieldError(reverse.error, 'reason') ?? generalError(reverse.error)} onChange={(e) => setReason(e.target.value)} />
           </div>
           <Button type="submit" variant="ghost" disabled={reverse.isPending}>Revertir movimiento</Button>
@@ -99,16 +99,17 @@ function ManualMovementForm({ ingredientId, unitCode }: { ingredientId: string; 
   return (
     <section className="rounded-2xl border border-cream-200 bg-white p-5">
       <h2 className="text-lg font-semibold text-coffee-800">Registrar merma o ajuste</h2>
-      <form onSubmit={onSubmit} noValidate className="mt-3 grid gap-3 sm:grid-cols-3">
+      <form onSubmit={onSubmit} className="mt-3 grid gap-3 sm:grid-cols-3">
         <SelectField id="movement-type" label="Tipo" value={form.type}
           onChange={(e) => setForm({ ...form, type: e.target.value as typeof form.type })}>
           <option value="waste">Merma (se perdió)</option>
           <option value="adjustment">Ajuste (+ o −)</option>
         </SelectField>
-        <TextField id="movement-quantity" label={`Cantidad (${unitLabel(unitCode)})`} inputMode="decimal"
+        <TextField id="movement-quantity" label={`Cantidad (${unitLabel(unitCode)})`} inputMode="decimal" required autoComplete="off"
+          pattern={form.type === 'adjustment' ? '-?\\d+([.,]\\d{1,3})?' : '\\d+([.,]\\d{1,3})?'}
           placeholder={form.type === 'adjustment' ? 'Ej. -0.5 o 2' : 'Ej. 0.5'} value={form.quantity}
           error={fieldError(record.error, 'quantity')} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
-        <TextField id="movement-reason" label="Motivo" value={form.reason} error={fieldError(record.error, 'reason')}
+        <TextField id="movement-reason" label="Motivo" required maxLength={300} value={form.reason} error={fieldError(record.error, 'reason')}
           onChange={(e) => setForm({ ...form, reason: e.target.value })} />
         {generalError(record.error) && <p role="alert" className="text-sm text-red-800 sm:col-span-3">{generalError(record.error)}</p>}
         <div className="sm:col-span-3">

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
-import { TextField } from '../components/Field'
+import { NumberField } from '../components/Field'
 import { ApiError } from '../lib/api'
 import { businessToday } from '../lib/businessDate'
 import { formatDate, formatMoney } from '../lib/format'
@@ -87,7 +87,7 @@ export function PayWeekSheet({ payee, onClose }: { payee: string; onClose: () =>
             {w.hasRestDay ? (
               <p className="text-sm text-coffee-700">El día de descanso de esta semana ya está registrado.</p>
             ) : (
-              <TextField id="rest-day" label="Día de descanso (sugerido; cámbialo o deja 0)" inputMode="decimal" autoComplete="off"
+              <NumberField id="rest-day" label="Día de descanso (sugerido; cámbialo o deja 0)" allowZero
                 value={restValue} onChange={(e) => setRestDay(e.target.value)} />
             )}
             <dl className="space-y-1 text-sm">

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { Button } from '../components/Button'
-import { SelectField, TextField } from '../components/Field'
+import { NumberField, SelectField, TextField } from '../components/Field'
 import { decimalInput, formatDate, formatMoney, formatQuantity, unitLabel } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { PriceHistory } from '../purchasing/PriceHistory'
@@ -116,12 +116,12 @@ function PackagesSection({ ingredient }: { ingredient: Ingredient }) {
         ))}
       </ul>
 
-      <form onSubmit={onSubmit} noValidate className="mt-4 grid gap-3 border-t border-cream-200 pt-4 sm:grid-cols-4">
-        <TextField id="package-name" label="Nombre" placeholder="Costal" value={form.name}
+      <form onSubmit={onSubmit} className="mt-4 grid gap-3 border-t border-cream-200 pt-4 sm:grid-cols-4">
+        <TextField id="package-name" label="Nombre" placeholder="Costal" value={form.name} required maxLength={60}
           error={fieldError(create.error, 'name')} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <TextField id="package-brand" label="Marca (opcional)" value={form.brand}
+        <TextField id="package-brand" label="Marca (opcional)" value={form.brand} maxLength={60}
           error={fieldError(create.error, 'brand')} onChange={(e) => setForm({ ...form, brand: e.target.value })} />
-        <TextField id="package-size" label="Contenido" inputMode="decimal" value={form.size}
+        <NumberField id="package-size" label="Contenido" decimals={3} max={100000} required value={form.size}
           error={fieldError(create.error, 'size')} onChange={(e) => setForm({ ...form, size: e.target.value })} />
         <SelectField id="package-unit" label="Unidad" value={unitId}
           error={fieldError(create.error, 'unitId')} onChange={(e) => setForm({ ...form, unitId: e.target.value })}>

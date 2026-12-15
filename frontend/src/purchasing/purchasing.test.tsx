@@ -116,6 +116,9 @@ describe('new purchase', () => {
 
     renderApp('/compras/nueva')
     await addFlourWithSack()
+    await userEvent.selectOptions(screen.getByLabelText('Proveedor'), 'sup-1')
+    await userEvent.type(screen.getByLabelText('Cuántos'), '2')
+    await userEvent.type(screen.getByLabelText('Importe del ticket'), '800')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
 
     expect(await screen.findByText('Debe ser mayor que cero.')).toBeInTheDocument()
@@ -123,14 +126,14 @@ describe('new purchase', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Revisa los campos marcados.')
   })
 
-  it('sends blanks as null, decimal commas as points, and a new key after an edit', async () => {
+  it('blocks a purchase without supplier, sends decimal commas as points, and a new key after an edit', async () => {
     let attempts = 0
     const calls = stubApi({
       ...catalog,
       'POST /api/purchases': () => {
         attempts += 1
         return attempts === 1
-          ? { status: 400, body: { errors: { supplierId: ['required'] } } }
+          ? { status: 400, body: { errors: { 'items[0].amount': ['too_large'] } } }
           : { status: 201, body: savedPurchase }
       },
       'GET /api/purchases/pur-1': () => ({ status: 200, body: savedPurchase }),
@@ -143,13 +146,17 @@ describe('new purchase', () => {
     await userEvent.type(screen.getByLabelText('Cantidad'), '2,5')
     await userEvent.type(screen.getByLabelText('Importe del ticket'), '125')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
-    await screen.findByText('Este campo es obligatorio.')
+    expect(await screen.findByText('Este campo es obligatorio.')).toBeInTheDocument()
+    expect(calls.some((c) => c.key === 'POST /api/purchases')).toBe(false)
     await userEvent.selectOptions(screen.getByLabelText(/^Proveedor/), 'sup-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
+    await screen.findByText('El valor es demasiado grande.')
+    await userEvent.type(screen.getByLabelText('Importe del ticket'), '0')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
     await screen.findByRole('heading', { name: /Compra C-000007/ })
 
     const [first, second] = calls.filter((c) => c.key === 'POST /api/purchases').map((c) => JSON.parse(c.init.body as string))
-    expect(first.supplierId).toBeNull()
+    expect(first.supplierId).toBe('sup-1')
     expect(first.items[0]).toMatchObject({ packageCount: '2.5', amount: '125', packageSize: '1', isBulk: true })
     expect(second.supplierId).toBe('sup-1')
     expect(second.idempotencyKey).not.toBe(first.idempotencyKey)
@@ -166,7 +173,11 @@ describe('new purchase', () => {
     await userEvent.type(await screen.findByLabelText('Ingrediente'), 'ajon')
     await userEvent.click(screen.getByRole('button', { name: 'Ajonjolí' }))
     await userEvent.type(screen.getByLabelText('Presentación'), 'Bolsa')
+    await userEvent.type(screen.getByLabelText('Contenido'), '1')
     await userEvent.click(screen.getByLabelText('Guardar esta presentación para la próxima'))
+    await userEvent.selectOptions(screen.getByLabelText('Proveedor'), 'sup-1')
+    await userEvent.type(screen.getByLabelText('Cuántos'), '2')
+    await userEvent.type(screen.getByLabelText('Importe del ticket'), '800')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
     await screen.findByRole('heading', { name: /Compra C-000007/ })
 
@@ -241,6 +252,9 @@ describe('warnings', () => {
 
     renderApp('/compras/nueva')
     await addFlourWithSack()
+    await userEvent.selectOptions(screen.getByLabelText('Proveedor'), 'sup-1')
+    await userEvent.type(screen.getByLabelText('Cuántos'), '2')
+    await userEvent.type(screen.getByLabelText('Importe del ticket'), '800')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar compra' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Ya existe la compra C-000006')

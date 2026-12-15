@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
-import { SelectField, TextField } from '../components/Field'
+import { NumberField, SelectField, TextField } from '../components/Field'
 import { decimalInput, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import {
@@ -131,9 +131,9 @@ function ProductEditor({ product, categories }: { product: Product; categories: 
 
   return (
     <div className="space-y-4 bg-cream-50 px-4 py-4">
-      <form noValidate className="grid gap-3 sm:grid-cols-3"
+      <form className="grid gap-3 sm:grid-cols-3"
         onSubmit={(e) => { e.preventDefault(); update.mutate({ id: product.id, ...form }) }}>
-        <TextField id={`name-${product.id}`} label="Nombre" value={form.name} error={fieldError(update.error, 'name')}
+        <TextField id={`name-${product.id}`} label="Nombre" required maxLength={80} value={form.name} error={fieldError(update.error, 'name')}
           onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <SelectField id={`category-${product.id}`} label="Categoría" value={form.categoryId} error={fieldError(update.error, 'categoryId')}
           onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
@@ -146,20 +146,20 @@ function ProductEditor({ product, categories }: { product: Product; categories: 
       </form>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <form noValidate className="flex items-end gap-2"
+        <form className="flex items-end gap-2"
           onSubmit={(e) => { e.preventDefault(); savePrice('retail', decimalInput(prices.retail)) }}>
           <div className="flex-1">
-            <TextField id={`retail-${product.id}`} label={`Nuevo precio (hoy ${formatMoney(product.price)})`} inputMode="decimal"
+            <NumberField id={`retail-${product.id}`} label={`Nuevo precio (hoy ${formatMoney(product.price)})`} required max={100000}
               value={prices.retail} onChange={(e) => setPrices({ ...prices, retail: e.target.value })} />
           </div>
           <Button type="submit" variant="ghost" disabled={setPrice.isPending || !prices.retail.trim()}>Cambiar</Button>
         </form>
-        <form noValidate className="flex items-end gap-2"
+        <form className="flex items-end gap-2"
           onSubmit={(e) => { e.preventDefault(); savePrice('wholesale', decimalInput(prices.wholesale)) }}>
           <div className="flex-1">
-            <TextField id={`wholesale-${product.id}`}
+            <NumberField id={`wholesale-${product.id}`}
               label={`Precio de mayoreo (hoy ${product.wholesalePrice ? formatMoney(product.wholesalePrice) : 'ninguno'})`}
-              inputMode="decimal" value={prices.wholesale} onChange={(e) => setPrices({ ...prices, wholesale: e.target.value })} />
+              max={100000} value={prices.wholesale} onChange={(e) => setPrices({ ...prices, wholesale: e.target.value })} />
           </div>
           <Button type="submit" variant="ghost" disabled={setPrice.isPending || !prices.wholesale.trim()}>Cambiar</Button>
         </form>
@@ -203,9 +203,9 @@ function CategoryForm({ category, onDone }: { category?: ProductCategory; onDone
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end">
+    <form onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
       <div className="flex-1">
-        <TextField id={`category-name-${category?.id ?? 'new'}`} label="Nombre de la categoría" value={name}
+        <TextField id={`category-name-${category?.id ?? 'new'}`} label="Nombre de la categoría" required maxLength={60} value={name}
           error={fieldError(save.error, 'name') ?? generalError(save.error)} onChange={(e) => setName(e.target.value)} />
       </div>
       <Button type="submit" disabled={save.isPending}>{category ? 'Guardar' : 'Agregar categoría'}</Button>
@@ -219,13 +219,13 @@ function CategoryPriceForm({ category, onDone }: { category: ProductCategory; on
   const [price, setPriceValue] = useState('')
 
   return (
-    <form noValidate className="grid gap-3 sm:grid-cols-3"
+    <form className="grid gap-3 sm:grid-cols-3"
       onSubmit={(e) => { e.preventDefault(); setPrice.mutate({ id: category.id, type, price: decimalInput(price) }, { onSuccess: onDone }) }}>
       <SelectField id={`category-price-type-${category.id}`} label="Precio" value={type} onChange={(e) => setType(e.target.value as PriceType)}>
         <option value="retail">Normal</option>
         <option value="wholesale">Mayoreo</option>
       </SelectField>
-      <TextField id={`category-price-${category.id}`} label="Nuevo precio para todos" inputMode="decimal" value={price}
+      <NumberField id={`category-price-${category.id}`} label="Nuevo precio para todos" required max={100000} value={price}
         error={fieldError(setPrice.error, 'price')} onChange={(e) => setPriceValue(e.target.value)} />
       <div className="flex items-end">
         <Button type="submit" disabled={setPrice.isPending}>Aplicar a {category.name}</Button>
@@ -247,16 +247,16 @@ function NewProductForm({ categories, onDone }: { categories: ProductCategory[];
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-3 sm:grid-cols-2">
-      <TextField id="product-name" label="Nombre" value={form.name} error={fieldError(create.error, 'name')}
+    <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
+      <TextField id="product-name" label="Nombre" required maxLength={80} value={form.name} error={fieldError(create.error, 'name')}
         onChange={(e) => setForm({ ...form, name: e.target.value })} />
       <SelectField id="product-category" label="Categoría" value={form.categoryId} error={fieldError(create.error, 'categoryId')}
         onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </SelectField>
-      <TextField id="product-price" label="Precio" inputMode="decimal" value={form.price} error={fieldError(create.error, 'price')}
+      <NumberField id="product-price" label="Precio" required max={100000} value={form.price} error={fieldError(create.error, 'price')}
         onChange={(e) => setForm({ ...form, price: e.target.value })} />
-      <TextField id="product-wholesale" label="Precio de mayoreo (opcional)" inputMode="decimal" value={form.wholesalePrice}
+      <NumberField id="product-wholesale" label="Precio de mayoreo (opcional)" max={100000} value={form.wholesalePrice}
         error={fieldError(create.error, 'wholesalePrice')} onChange={(e) => setForm({ ...form, wholesalePrice: e.target.value })} />
       {generalError(create.error) && <p role="alert" className="text-sm text-red-800 sm:col-span-2">{generalError(create.error)}</p>}
       <div className="sm:col-span-2">

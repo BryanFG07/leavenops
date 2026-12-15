@@ -57,12 +57,12 @@ export function UsersPage() {
 
       <section className="rounded-2xl border border-cream-200 bg-white p-5">
         <h2 className="mb-4 text-lg font-semibold text-coffee-800">Agregar usuario</h2>
-        <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
-          <TextField id="name" label="Nombre" value={form.name} error={fieldError('name')}
+        <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+          <TextField id="name" label="Nombre" value={form.name} required maxLength={100} error={fieldError('name')}
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <TextField id="new-email" label="Correo" type="email" value={form.email} error={fieldError('email')}
+          <TextField id="new-email" label="Correo" type="email" required maxLength={254} value={form.email} error={fieldError('email')}
             onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <TextField id="new-password" label="Contraseña" type="password" autoComplete="new-password"
+          <TextField id="new-password" label="Contraseña" type="password" autoComplete="new-password" required minLength={8}
             value={form.password} error={fieldError('password')}
             onChange={(e) => setForm({ ...form, password: e.target.value })} />
           <SelectField id="role" label="Rol" value={form.role} error={fieldError('role')}

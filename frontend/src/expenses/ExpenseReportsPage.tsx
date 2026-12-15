@@ -27,8 +27,8 @@ export function ExpenseReportsPage() {
     <div>
       <ExpensesTabs />
       <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-        <TextField id="expenses-from" label="Desde" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
-        <TextField id="expenses-to" label="Hasta" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
+        <TextField id="expenses-from" required label="Desde" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
+        <TextField id="expenses-to" required label="Hasta" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
       </div>
       {report.isError && <p role="alert" className="mt-4 text-red-800">{generalError(report.error) ?? 'Revisa las fechas.'}</p>}
       {r && (

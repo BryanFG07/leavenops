@@ -141,7 +141,7 @@ function CancelSale({ id }: { id: string }) {
 
   return (
     <form onSubmit={submit} className="mt-5 space-y-3 rounded-xl bg-cream-50 p-4">
-      <TextField id="cancel-reason" label="Motivo de la cancelación" autoComplete="off" value={reason} maxLength={300}
+      <TextField id="cancel-reason" label="Motivo de la cancelación" autoComplete="off" required value={reason} maxLength={300}
         onChange={(e) => setReason(e.target.value)} error={fieldError(cancel.error, 'reason')} />
       {cancel.error && !fieldError(cancel.error, 'reason') && (
         <p role="alert" className="text-sm text-red-800">{generalError(cancel.error)}</p>

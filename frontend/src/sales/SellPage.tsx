@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { Button } from '../components/Button'
-import { TextField } from '../components/Field'
+import { NumberField } from '../components/Field'
 import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatDate, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
@@ -51,7 +51,7 @@ function OpenCashForm() {
         <h2 className="font-display text-2xl font-bold text-coffee-800">Abrir caja</h2>
         <p className="mt-1 text-sm text-coffee-600">Cuenta el efectivo con el que empiezas el día.</p>
       </div>
-      <TextField id="opening-amount" label="Fondo inicial" inputMode="decimal" autoComplete="off" value={amount}
+      <NumberField id="opening-amount" label="Fondo inicial" allowZero required value={amount}
         onChange={(e) => setAmount(e.target.value)} error={fieldError(open.error, 'openingAmount')} />
       {open.error && !fieldError(open.error, 'openingAmount') && (
         <p role="alert" className="text-sm text-red-800">{generalError(open.error)}</p>

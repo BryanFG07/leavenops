@@ -1,6 +1,6 @@
 import { usePackages } from '../catalog/api'
 import type { Ingredient, Package, Unit } from '../catalog/types'
-import { SelectField, TextField } from '../components/Field'
+import { NumberField, SelectField, TextField } from '../components/Field'
 import { formatMoney, formatQuantity, unitLabel } from '../lib/format'
 import type { LineDraft } from './draft'
 import { IngredientPicker } from './IngredientPicker'
@@ -93,9 +93,9 @@ export function LineEditor({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {!line.isBulk && (
               <>
-                <TextField id={id('name')} label="Presentación" placeholder="Costal" value={line.packageName}
+                <TextField id={id('name')} label="Presentación" placeholder="Costal" value={line.packageName} required maxLength={60}
                   error={errorFor('packageName')} onChange={(e) => editPresentation({ packageName: e.target.value })} />
-                <TextField id={id('size')} label="Contenido" inputMode="decimal" value={line.packageSize}
+                <NumberField id={id('size')} label="Contenido" decimals={3} max={100000} required value={line.packageSize}
                   error={errorFor('packageSize')} onChange={(e) => editPresentation({ packageSize: e.target.value })} />
               </>
             )}
@@ -103,11 +103,11 @@ export function LineEditor({
               onChange={(e) => editPresentation({ unitId: e.target.value })}>
               {compatible.map((u) => <option key={u.id} value={u.id}>{unitLabel(u.code)}</option>)}
             </SelectField>
-            <TextField id={id('brand')} label="Marca (opcional)" value={line.brand} error={errorFor('brand')}
+            <TextField id={id('brand')} label="Marca (opcional)" value={line.brand} maxLength={60} error={errorFor('brand')}
               onChange={(e) => editPresentation({ brand: e.target.value })} />
-            <TextField id={id('count')} label={line.isBulk ? 'Cantidad' : 'Cuántos'} inputMode="decimal"
+            <NumberField id={id('count')} label={line.isBulk ? 'Cantidad' : 'Cuántos'} decimals={3} max={100000} required
               value={line.packageCount} error={errorFor('packageCount')} onChange={(e) => set({ packageCount: e.target.value })} />
-            <TextField id={id('amount')} label="Importe del ticket" inputMode="decimal" value={line.amount}
+            <NumberField id={id('amount')} label="Importe del ticket" required value={line.amount}
               error={errorFor('amount')} onChange={(e) => set({ amount: e.target.value })} />
           </div>
 

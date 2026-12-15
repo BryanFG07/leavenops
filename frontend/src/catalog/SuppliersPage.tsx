@@ -68,13 +68,13 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
-      <TextField id="supplier-name" label="Nombre" value={form.name} error={fieldError(save.error, 'name')}
+    <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+      <TextField id="supplier-name" label="Nombre" value={form.name} required maxLength={100} error={fieldError(save.error, 'name')}
         onChange={(e) => setForm({ ...form, name: e.target.value })} />
-      <TextField id="supplier-phone" label="Teléfono (opcional)" inputMode="tel" value={form.phone}
+      <TextField id="supplier-phone" label="Teléfono (opcional)" type="tel" inputMode="tel" maxLength={30} pattern="[0-9 +()-]*" value={form.phone}
         error={fieldError(save.error, 'phone')} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
       <div className="sm:col-span-2">
-        <TextField id="supplier-notes" label="Notas (opcional)" value={form.notes} error={fieldError(save.error, 'notes')}
+        <TextField id="supplier-notes" label="Notas (opcional)" value={form.notes} maxLength={500} error={fieldError(save.error, 'notes')}
           onChange={(e) => setForm({ ...form, notes: e.target.value })} />
       </div>
       {generalError(save.error) && (

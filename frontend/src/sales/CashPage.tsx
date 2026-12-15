@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useCurrentUser } from '../auth/useAuth'
 import { Button } from '../components/Button'
 import { ConvertMovement } from '../expenses/ConvertMovement'
-import { TextField } from '../components/Field'
+import { NumberField, TextField } from '../components/Field'
 import { decimalInput, formatDate, formatMoney, formatTime } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import {
@@ -124,9 +124,9 @@ function MovementForm({ sessionId, type, onDone }: { sessionId: string; type: Ca
   return (
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-cream-200 bg-white p-5">
       <h3 className="font-semibold text-coffee-800">{type === 'withdrawal' ? 'Registrar retiro' : 'Registrar ingreso'}</h3>
-      <TextField id="movement-amount" label="Monto" inputMode="decimal" autoComplete="off" value={amount}
+      <NumberField id="movement-amount" label="Monto" required value={amount}
         onChange={(e) => setAmount(e.target.value)} error={fieldError(add.error, 'amount')} />
-      <TextField id="movement-reason" label="Motivo" autoComplete="off" value={reason} maxLength={300}
+      <TextField id="movement-reason" label="Motivo" autoComplete="off" required value={reason} maxLength={300}
         onChange={(e) => setReason(e.target.value)} error={fieldError(add.error, 'reason')} />
       {add.error && !fieldError(add.error, 'amount') && !fieldError(add.error, 'reason') && (
         <p role="alert" className="text-sm text-red-800">{generalError(add.error)}</p>
@@ -155,7 +155,7 @@ function CloseForm({ sessionId, onCancel, onClosed }: { sessionId: string; onCan
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-coffee-300 bg-white p-5">
       <h3 className="font-semibold text-coffee-800">Corte de caja</h3>
       <p className="text-sm text-coffee-600">Cuenta todo el efectivo de la caja (incluido el fondo) y escribe el total.</p>
-      <TextField id="counted-cash" label="Efectivo contado" inputMode="decimal" autoComplete="off" value={counted}
+      <NumberField id="counted-cash" label="Efectivo contado" allowZero required value={counted}
         onChange={(e) => setCounted(e.target.value)} error={fieldError(close.error, 'countedCash')} />
       <TextField id="close-notes" label="Nota (opcional)" autoComplete="off" value={notes} maxLength={500}
         onChange={(e) => setNotes(e.target.value)} error={fieldError(close.error, 'notes')} />
@@ -193,7 +193,7 @@ function CloseResult({ session, onDismiss }: { session: CashSession; onDismiss: 
 
       {difference !== 0 && !current.notes && (
         <form className="mt-4 space-y-2" onSubmit={(e) => { e.preventDefault(); saveNotes.mutate(notes) }}>
-          <TextField id="difference-notes" label="¿Por qué no cuadra?" autoComplete="off" value={notes} maxLength={500}
+          <TextField id="difference-notes" label="¿Por qué no cuadra?" autoComplete="off" required value={notes} maxLength={500}
             onChange={(e) => setNotes(e.target.value)} error={fieldError(saveNotes.error, 'notes')} />
           <Button type="submit" disabled={saveNotes.isPending || notes.trim() === ''}>Guardar nota</Button>
         </form>

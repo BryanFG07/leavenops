@@ -127,7 +127,7 @@ export function NewPurchasePage() {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="pb-28">
+    <form onSubmit={submit} className="pb-28">
       <Link to="/compras" className="text-sm text-coffee-600 underline-offset-4 hover:underline">← Compras</Link>
       <h1 className="mt-2 font-display text-3xl font-bold text-coffee-800">Nueva compra</h1>
 
@@ -142,9 +142,9 @@ export function NewPurchasePage() {
       )}
 
       <section className="mt-4 grid gap-3 rounded-2xl border border-cream-200 bg-white p-4 sm:grid-cols-3">
-        <TextField id="purchase-date" label="Fecha" type="date" value={draft.purchasedOn}
+        <TextField id="purchase-date" label="Fecha" type="date" required max={businessToday()} value={draft.purchasedOn}
           error={fieldError(record.error, 'purchasedOn')} onChange={(e) => set({ purchasedOn: e.target.value })} />
-        <SelectField id="purchase-supplier" label="Proveedor" value={supplierId}
+        <SelectField id="purchase-supplier" label="Proveedor" required value={supplierId}
           error={fieldError(record.error, 'supplierId')} onChange={(e) => set({ supplierId: e.target.value })}>
           <option value="">Elige…</option>
           {activeSuppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -170,7 +170,7 @@ export function NewPurchasePage() {
       </div>
 
       <div className="mt-4">
-        <TextField id="purchase-notes" label="Notas (opcional)" value={draft.notes} error={fieldError(record.error, 'notes')}
+        <TextField id="purchase-notes" label="Notas (opcional)" maxLength={500} value={draft.notes} error={fieldError(record.error, 'notes')}
           onChange={(e) => set({ notes: e.target.value })} />
       </div>
 

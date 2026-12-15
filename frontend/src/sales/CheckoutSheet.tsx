@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../lib/api'
 import { Button } from '../components/Button'
-import { TextField } from '../components/Field'
+import { NumberField, TextField } from '../components/Field'
 import { formatMoney } from '../lib/format'
 import { errorMessage, generalError } from '../lib/messages'
 import { centsToAmount, toCents } from '../lib/money'
@@ -119,7 +119,7 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
         <div className="mt-4 space-y-3">
           {mode === 'mixed' && (
             <>
-              <TextField id="cash-part" label="Parte en efectivo" inputMode="decimal" autoComplete="off" value={cashPart}
+              <NumberField id="cash-part" label="Parte en efectivo" required value={cashPart}
                 onChange={(e) => setCashPart(e.target.value)} />
               <p className="text-sm text-coffee-700">
                 Transferencia: <strong>{transferCents > 0 && !Number.isNaN(transferCents) ? formatMoney(transferCents / 100) : '—'}</strong>
@@ -129,7 +129,7 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
 
           {mode !== 'transfer' && (
             <div>
-              <TextField id="received" label="Recibido (opcional)" inputMode="decimal" autoComplete="off" value={received}
+              <NumberField id="received" label="Recibido (opcional)" value={received}
                 onChange={(e) => setReceived(e.target.value)} />
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" onClick={() => !Number.isNaN(cashDueCents) && setReceived(centsToAmount(cashDueCents))}
@@ -161,9 +161,9 @@ export function CheckoutSheet({ lines, wholesale, onWholesaleChange, onClose, on
             </button>
           ) : (
             <div className="grid grid-cols-[8rem_1fr] gap-2">
-              <TextField id="discount" label="Descuento" inputMode="decimal" autoComplete="off" value={discount}
+              <NumberField id="discount" label="Descuento" value={discount}
                 onChange={(e) => setDiscount(e.target.value)} />
-              <TextField id="discount-reason" label="Motivo" autoComplete="off" value={discountReason}
+              <TextField id="discount-reason" label="Motivo" autoComplete="off" required={discount.trim() !== ''} value={discountReason}
                 onChange={(e) => setDiscountReason(e.target.value)} maxLength={300} />
             </div>
           )}

@@ -40,7 +40,6 @@ export function LoginPage() {
       <form
         onSubmit={onSubmit}
         className="w-full max-w-sm space-y-5 rounded-2xl bg-cream-50 p-6 shadow-xl shadow-black/20"
-        noValidate
       >
         <h1 className="text-xl font-semibold text-coffee-800">Iniciar sesión</h1>
 

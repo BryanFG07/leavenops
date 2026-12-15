@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { Attachments } from '../attachments/Attachments'
 import { Button } from '../components/Button'
-import { TextField } from '../components/Field'
+import { NumberField, TextField } from '../components/Field'
 import { ApiError } from '../lib/api'
 import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatDate, formatMoney } from '../lib/format'
@@ -102,9 +102,9 @@ function PaymentForm({ expense }: { expense: Expense }) {
   return (
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-cream-200 bg-white p-5">
       <h3 className="font-semibold text-coffee-800">Registrar pago</h3>
-      <TextField id="payment-amount" label={`Monto (vacío = todo lo que falta, ${formatMoney(expense.balance)})`} inputMode="decimal"
-        autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} error={fieldError(pay.error, 'amount')} />
-      <TextField id="payment-date" label="Fecha de pago" type="date" value={paidOn} max={businessToday()} min={expense.incurredOn}
+      <NumberField id="payment-amount" label={`Monto (vacío = todo lo que falta, ${formatMoney(expense.balance)})`}
+        max={Number(expense.balance)} value={amount} onChange={(e) => setAmount(e.target.value)} error={fieldError(pay.error, 'amount')} />
+      <TextField id="payment-date" label="Fecha de pago" type="date" required value={paidOn} max={businessToday()} min={expense.incurredOn}
         onChange={(e) => setPaidOn(e.target.value)} />
       <PaymentFields value={payment} onChange={setPayment} />
       {general && <p role="alert" className="text-sm text-red-800">{general}</p>}
@@ -129,7 +129,7 @@ function CancelExpense({ id }: { id: string }) {
 
   return (
     <form onSubmit={submit} className="w-full space-y-3 rounded-xl bg-cream-50 p-4">
-      <TextField id="expense-cancel-reason" label="Motivo de la cancelación" autoComplete="off" value={reason} maxLength={300}
+      <TextField id="expense-cancel-reason" label="Motivo de la cancelación" autoComplete="off" required value={reason} maxLength={300}
         onChange={(e) => setReason(e.target.value)} error={fieldError(cancel.error, 'reason')} />
       {cancel.error && !fieldError(cancel.error, 'reason') && <p role="alert" className="text-sm text-red-800">{generalError(cancel.error)}</p>}
       <div className="flex gap-2">

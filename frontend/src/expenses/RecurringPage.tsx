@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
-import { SelectField, TextField } from '../components/Field'
+import { NumberField, SelectField, TextField } from '../components/Field'
 import { decimalInput, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
@@ -70,14 +70,14 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
 
   return (
     <form onSubmit={submit} className="mt-4 space-y-3 rounded-2xl border border-cream-200 bg-white p-5">
-      <SelectField id="recurring-category" label="Categoría" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}
+      <SelectField id="recurring-category" label="Categoría" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}
         error={fieldError(save.error, 'categoryId')}>
         <option value="">Elige…</option>
         {categories.data?.filter((c) => c.isActive || c.id === categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </SelectField>
-      <TextField id="recurring-description" label="Descripción" autoComplete="off" value={description} maxLength={200}
+      <TextField id="recurring-description" label="Descripción" autoComplete="off" required value={description} maxLength={200}
         onChange={(e) => setDescription(e.target.value)} error={fieldError(save.error, 'description')} />
-      <TextField id="recurring-amount" label="Monto sugerido" inputMode="decimal" autoComplete="off" value={amount}
+      <NumberField id="recurring-amount" label="Monto sugerido" required value={amount}
         onChange={(e) => setAmount(e.target.value)} error={fieldError(save.error, 'suggestedAmount')} />
       <div role="radiogroup" aria-label="Frecuencia" className="grid grid-cols-2 gap-2">
         {([['monthly', 'Cada mes'], ['weekly', 'Cada semana']] as const).map(([value, label]) => (
@@ -88,8 +88,8 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
         ))}
       </div>
       {frequency === 'monthly' ? (
-        <TextField id="recurring-day" label="Día del mes (1 a 28)" inputMode="numeric" autoComplete="off" value={day}
-          onChange={(e) => setDay(e.target.value.replace(/\D/g, ''))} error={fieldError(save.error, 'dayOfMonth')} />
+        <NumberField id="recurring-day" label="Día del mes (1 a 28)" decimals={0} min={1} max={28} required value={day}
+          onChange={(e) => setDay(e.target.value)} error={fieldError(save.error, 'dayOfMonth')} />
       ) : (
         <SelectField id="recurring-weekday" label="Día de la semana" value={weekday} onChange={(e) => setWeekday(e.target.value)}
           error={fieldError(save.error, 'dayOfWeek')}>

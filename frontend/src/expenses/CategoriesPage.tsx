@@ -52,7 +52,7 @@ function CategoryForm({ category, onDone }: { category?: ExpenseCategory; onDone
 
   return (
     <form onSubmit={submit} className="mt-4 space-y-3 rounded-2xl border border-cream-200 bg-white p-5">
-      <TextField id="category-name" label="Nombre" autoComplete="off" value={name} maxLength={60}
+      <TextField id="category-name" label="Nombre" autoComplete="off" required value={name} maxLength={60}
         onChange={(e) => setName(e.target.value)} error={fieldError(save.error, 'name')} />
       <SelectField id="category-type" label="Tipo" value={type} onChange={(e) => setType(e.target.value as ExpenseCategoryType)}>
         <option value="operating">Operativo</option>

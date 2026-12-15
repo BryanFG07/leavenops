@@ -25,8 +25,8 @@ export function ReportsPage() {
       <h1 className="font-display text-3xl font-bold text-coffee-800">Consultas</h1>
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <TextField id="report-from" label="Desde" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
-        <TextField id="report-to" label="Hasta" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
+        <TextField id="report-from" required label="Desde" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
+        <TextField id="report-to" required label="Hasta" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
         <SelectField id="report-wholesale" label="Ventas" value={wholesale}
           onChange={(e) => setWholesale(e.target.value as '' | 'true' | 'false')}>
           <option value="">Todas</option>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../components/Button'
-import { TextField } from '../components/Field'
+import { NumberField, TextField } from '../components/Field'
 import { ApiError } from '../lib/api'
 import { businessToday } from '../lib/businessDate'
 import { decimalInput } from '../lib/format'
@@ -91,13 +91,13 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
           {fieldError(record.error, 'categoryId') && <p className="mt-1 text-sm text-red-800">{fieldError(record.error, 'categoryId')}</p>}
         </fieldset>
 
-        <TextField id="expense-amount" label="Monto" inputMode="decimal" autoComplete="off" value={amount}
+        <NumberField id="expense-amount" label="Monto" required value={amount}
           onChange={(e) => setAmount(e.target.value)} error={fieldError(record.error, 'amount')} />
-        <TextField id="expense-description" label="Descripción" autoComplete="off" value={description} maxLength={200}
+        <TextField id="expense-description" label="Descripción" autoComplete="off" required value={description} maxLength={200}
           onChange={(e) => setDescription(e.target.value)} error={fieldError(record.error, 'description')} />
         <TextField id="expense-payee" label="A quién se paga (opcional)" autoComplete="off" value={payee} maxLength={80}
           onChange={(e) => setPayee(e.target.value)} error={fieldError(record.error, 'payee')} />
-        <TextField id="expense-date" label="Fecha del gasto" type="date" value={incurredOn} max={businessToday()}
+        <TextField id="expense-date" label="Fecha del gasto" type="date" required value={incurredOn} max={businessToday()}
           onChange={(e) => setIncurredOn(e.target.value)} error={fieldError(record.error, 'incurredOn')} />
 
         <div role="radiogroup" aria-label="Estado de pago" className="grid grid-cols-2 gap-2">

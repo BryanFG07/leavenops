@@ -35,12 +35,12 @@ function CorrectForm({ purchase, onDone }: { purchase: Purchase; onDone: () => v
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-4 grid gap-3 border-t border-cream-200 pt-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="mt-4 grid gap-3 border-t border-cream-200 pt-4 sm:grid-cols-2">
       <SelectField id="correct-payment" label="Forma de pago" value={paymentMethod}
         error={fieldError(update.error, 'paymentMethod')} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
         {paymentMethods.map((m) => <option key={m} value={m}>{paymentMethodLabels[m]}</option>)}
       </SelectField>
-      <TextField id="correct-notes" label="Notas" value={notes} error={fieldError(update.error, 'notes')}
+      <TextField id="correct-notes" label="Notas" maxLength={500} value={notes} error={fieldError(update.error, 'notes')}
         onChange={(e) => setNotes(e.target.value)} />
       {generalError(update.error) && <p role="alert" className="text-sm text-red-800 sm:col-span-2">{generalError(update.error)}</p>}
       <div className="sm:col-span-2">
@@ -65,12 +65,12 @@ function CancelForm({ purchase, onDone }: { purchase: Purchase; onDone: () => vo
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-4 space-y-3 border-t border-cream-200 pt-4">
+    <form onSubmit={onSubmit} className="mt-4 space-y-3 border-t border-cream-200 pt-4">
       <p className="text-sm text-coffee-700">
         La compra no se borra: queda visible como cancelada y el último costo de sus ingredientes se recalcula.
         Si había un error, captúrala de nuevo.
       </p>
-      <TextField id="cancel-reason" label="Motivo" value={reason} error={fieldError(cancel.error, 'reason')}
+      <TextField id="cancel-reason" label="Motivo" required maxLength={300} value={reason} error={fieldError(cancel.error, 'reason')}
         onChange={(e) => { setReason(e.target.value); setConfirming(false) }} />
       {generalError(cancel.error) && <p role="alert" className="text-sm text-red-800">{generalError(cancel.error)}</p>}
       <Button type="submit" disabled={cancel.isPending} className={confirming ? 'bg-red-800 hover:bg-red-700' : ''}>

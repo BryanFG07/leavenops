@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
-import { SelectField, TextField } from '../components/Field'
+import { NumberField, SelectField, TextField } from '../components/Field'
 import { decimalInput, unitLabel } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { useSaveIngredient, useUnits } from './api'
@@ -30,8 +30,8 @@ export function IngredientForm({ ingredient, onDone }: { ingredient?: Ingredient
   const error = generalError(save.error)
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
-      <TextField id="ingredient-name" label="Nombre" value={form.name} error={fieldError(save.error, 'name')}
+    <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+      <TextField id="ingredient-name" label="Nombre" value={form.name} required maxLength={100} error={fieldError(save.error, 'name')}
         onChange={(e) => setForm({ ...form, name: e.target.value })} />
       <SelectField id="ingredient-category" label="Categoría" value={form.category}
         error={fieldError(save.error, 'category')}
@@ -43,11 +43,11 @@ export function IngredientForm({ ingredient, onDone }: { ingredient?: Ingredient
         onChange={(e) => setForm({ ...form, baseUnitId: e.target.value })}>
         {baseUnits.map((u) => <option key={u.id} value={u.id}>{u.name} ({unitLabel(u.code)})</option>)}
       </SelectField>
-      <TextField id="ingredient-min" label="Mínimo (opcional)" inputMode="decimal" value={form.minStock}
+      <NumberField id="ingredient-min" label="Mínimo (opcional)" decimals={3} allowZero max={100000} value={form.minStock}
         error={fieldError(save.error, 'minStock')}
         onChange={(e) => setForm({ ...form, minStock: e.target.value })} />
       <div className="sm:col-span-2">
-        <TextField id="ingredient-notes" label="Notas (opcional)" value={form.notes}
+        <TextField id="ingredient-notes" label="Notas (opcional)" value={form.notes} maxLength={500}
           error={fieldError(save.error, 'notes')}
           onChange={(e) => setForm({ ...form, notes: e.target.value })} />
       </div>

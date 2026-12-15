@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../components/Button'
 import { TextField } from '../components/Field'
+import { sanitizeNumber } from '../lib/validation'
 import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatQuantity, toNumber, unitLabel } from '../lib/format'
 import { errorMessage, fieldError, generalError } from '../lib/messages'
@@ -95,7 +96,7 @@ export function NewCountPage() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="pb-28">
+    <form onSubmit={onSubmit} className="pb-28">
       <Link to="/inventario/conteos" className="text-sm text-coffee-600 underline-offset-4 hover:underline">← Conteos</Link>
       <h1 className="mt-2 font-display text-3xl font-bold text-coffee-800">{isOpening ? 'Conteo inicial' : 'Conteo periódico'}</h1>
       <p className="mt-1 text-coffee-700">
@@ -106,9 +107,9 @@ export function NewCountPage() {
 
       <section className="mt-4 grid gap-3 rounded-2xl border border-cream-200 bg-white p-4 sm:grid-cols-2">
         {/* Periodic counts compare against the stock right now, so they are always dated today. */}
-        <TextField id="count-date" label="Fecha del conteo" type="date" value={isOpening ? draft.countedOn : businessToday()}
+        <TextField id="count-date" label="Fecha del conteo" type="date" required max={businessToday()} value={isOpening ? draft.countedOn : businessToday()}
           disabled={!isOpening} error={fieldError(record.error, 'countedOn')} onChange={(e) => set({ countedOn: e.target.value })} />
-        <TextField id="count-notes" label="Notas (opcional)" value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
+        <TextField id="count-notes" label="Notas (opcional)" maxLength={500} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
       </section>
 
       <input type="search" aria-label="Buscar ingrediente" placeholder="Buscar ingrediente…" value={search}
@@ -138,7 +139,8 @@ export function NewCountPage() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <input id={`count-${i.ingredientId}`} inputMode="decimal" value={value}
-                  onChange={(e) => set({ quantities: { ...draft.quantities, [i.ingredientId]: e.target.value } })}
+                  onChange={(e) => set({ quantities: { ...draft.quantities, [i.ingredientId]: sanitizeNumber(e.target.value, 3) } })}
+                  autoComplete="off"
                   className="w-24 rounded-xl border border-cream-300 bg-white px-3 py-2 text-right outline-none focus:border-coffee-500" />
                 <span className="w-8 text-sm text-coffee-600">{unitLabel(i.baseUnitCode)}</span>
               </div>
