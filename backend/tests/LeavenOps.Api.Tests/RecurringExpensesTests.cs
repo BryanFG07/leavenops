@@ -53,6 +53,56 @@ public class RecurringExpensesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_weekly_template_is_proposed_once_per_week_from_its_weekday()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var isoToday = Today.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)Today.DayOfWeek;
+        var monday = Today.AddDays(1 - isoToday);
+        var week = $"{System.Globalization.ISOWeek.GetYear(Today.ToDateTime(TimeOnly.MinValue))}-W{System.Globalization.ISOWeek.GetWeekOfYear(Today.ToDateTime(TimeOnly.MinValue)):D2}";
+        var created = await admin.PostAsJsonAsync("/api/recurring-expenses",
+            new RecurringExpenseRequest(categoryId, Unique("Gas semanal"), 350m, null, null, RecurringFrequency.Weekly, 1));
+        var template = (await created.Content.ReadFromJsonAsync<RecurringExpenseResponse>())!;
+
+        var due = (await DueAsync(admin, Today.ToString("yyyy-MM"))).Single(d => d.Template.Id == template.Id);
+        var request = new RecordExpenseRequest(Guid.NewGuid(), due.SuggestedDate, categoryId, template.Description, 350m,
+            null, null, null, null, null, template.Id);
+        var confirmed = await admin.PostAsJsonAsync("/api/expenses", request);
+        var twice = await admin.PostAsJsonAsync("/api/expenses", request with { IdempotencyKey = Guid.NewGuid() });
+        var after = await DueAsync(admin, Today.ToString("yyyy-MM"));
+
+        Assert.Equal((RecurringFrequency.Weekly, (int?)1, (int?)null), (template.Frequency, template.DayOfWeek, template.DayOfMonth));
+        Assert.Equal((week, monday), (due.Period, due.SuggestedDate));
+        Assert.Equal(week, (await confirmed.Content.ReadFromJsonAsync<ExpenseResponse>())!.Period);
+        Assert.Equal("already_recorded_this_month", (await twice.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+        Assert.DoesNotContain(after, d => d.Template.Id == template.Id);
+    }
+
+    [Fact]
+    public async Task A_weekly_template_waits_for_its_weekday_and_can_skip_the_week()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var isoToday = Today.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)Today.DayOfWeek;
+        var later = await admin.PostAsJsonAsync("/api/recurring-expenses",
+            new RecurringExpenseRequest(categoryId, Unique("Ayudante"), 300m, null, null, RecurringFrequency.Weekly, 7));
+        var today = await admin.PostAsJsonAsync("/api/recurring-expenses",
+            new RecurringExpenseRequest(categoryId, Unique("Limpieza"), 120m, null, null, RecurringFrequency.Weekly, isoToday));
+        var laterId = (await later.Content.ReadFromJsonAsync<RecurringExpenseResponse>())!.Id;
+        var todayTemplate = (await today.Content.ReadFromJsonAsync<RecurringExpenseResponse>())!;
+        var invalid = await admin.PostAsJsonAsync("/api/recurring-expenses",
+            new RecurringExpenseRequest(categoryId, "Algo", 10m, null, null, RecurringFrequency.Weekly, 8));
+
+        var due = await DueAsync(admin, Today.ToString("yyyy-MM"));
+        var skip = await admin.PostAsync($"/api/recurring-expenses/{todayTemplate.Id}/skip", null);
+        var afterSkip = await DueAsync(admin, Today.ToString("yyyy-MM"));
+
+        if (isoToday < 7) Assert.DoesNotContain(due, d => d.Template.Id == laterId);
+        Assert.Contains(due, d => d.Template.Id == todayTemplate.Id && d.SuggestedDate == Today);
+        Assert.Equal(HttpStatusCode.NoContent, skip.StatusCode);
+        Assert.DoesNotContain(afterSkip, d => d.Template.Id == todayTemplate.Id);
+        Assert.Equal(["invalid_weekday"], (await invalid.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["dayOfWeek"]);
+    }
+
+    [Fact]
     public async Task Skipping_a_month_removes_the_proposal()
     {
         var (admin, categoryId) = await SetupAsync();

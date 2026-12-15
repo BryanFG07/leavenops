@@ -7,7 +7,7 @@ import { generalError } from '../lib/messages'
 import { toCents } from '../lib/money'
 import { ExpensesTabs } from './ExpensesTabs'
 import { useBalances, useExpenses, usePendingExpenses } from './expensesApi'
-import { useDueRecurring, useSkipRecurring } from './recurringApi'
+import { scheduleLabel, useDueRecurring, useSkipRecurring } from './recurringApi'
 import { PayWeekSheet } from './PayWeekSheet'
 import { paymentStatusLabels, type ExpenseSummary } from './types'
 
@@ -51,12 +51,12 @@ export function ExpensesPage() {
               <li key={d.template.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3">
                 <span>
                   <span className="font-semibold text-coffee-800">{d.template.description}</span>
-                  <span className="block text-sm text-coffee-600">Recurrente · día {d.template.dayOfMonth} · sugerido {formatMoney(d.template.suggestedAmount)}</span>
+                  <span className="block text-sm text-coffee-600">Recurrente · {scheduleLabel(d.template)} · sugerido {formatMoney(d.template.suggestedAmount)}</span>
                 </span>
                 <span className="flex gap-2">
                   <Link to={`/gastos/nuevo?plantilla=${d.template.id}&fecha=${d.suggestedDate}`}
                     className="inline-flex min-h-12 items-center rounded-xl bg-coffee-800 px-4 font-semibold text-cream-50">Registrar</Link>
-                  <Button variant="ghost" onClick={() => skip.mutate({ id: d.template.id, period: d.period })}>Omitir este mes</Button>
+                  <Button variant="ghost" onClick={() => skip.mutate({ id: d.template.id, period: d.period })}>{d.template.frequency === 'weekly' ? 'Omitir esta semana' : 'Omitir este mes'}</Button>
                 </span>
               </li>
             ))}

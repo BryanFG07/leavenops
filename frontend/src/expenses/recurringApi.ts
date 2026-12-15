@@ -1,13 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 
+export type RecurringFrequency = 'monthly' | 'weekly'
+
+// ISO days: 1 = Monday ... 7 = Sunday.
+export const weekdayNames = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
+
+export function scheduleLabel(t: { frequency: RecurringFrequency; dayOfMonth: number | null; dayOfWeek: number | null }) {
+  return t.frequency === 'weekly' ? `Cada ${weekdayNames[(t.dayOfWeek ?? 1) - 1]}` : `Día ${t.dayOfMonth} de cada mes`
+}
+
 export interface RecurringExpense {
   id: string
   categoryId: string
   categoryName: string
   description: string
   suggestedAmount: string
-  dayOfMonth: number
+  frequency: RecurringFrequency
+  dayOfMonth: number | null
+  dayOfWeek: number | null
   payee: string | null
   isActive: boolean
 }
@@ -45,7 +56,10 @@ export function useDueRecurring() {
 export function useSaveRecurring() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...body }: { id?: string; categoryId: string; description: string; suggestedAmount: string | null; dayOfMonth: number | null; payee: string | null }) =>
+    mutationFn: ({ id, ...body }: {
+      id?: string; categoryId: string; description: string; suggestedAmount: string | null
+      frequency: RecurringFrequency; dayOfMonth: number | null; dayOfWeek: number | null; payee: string | null
+    }) =>
       id
         ? api<RecurringExpense>(`/api/recurring-expenses/${id}`, { method: 'PUT', body })
         : api<RecurringExpense>('/api/recurring-expenses', { method: 'POST', body }),
@@ -66,7 +80,7 @@ export function useSkipRecurring() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, period }: { id: string; period: string }) =>
-      api<void>(`/api/recurring-expenses/${id}/skip?month=${period}`, { method: 'POST' }),
+      api<void>(`/api/recurring-expenses/${id}/skip?period=${period}`, { method: 'POST' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.due }),
   })
 }

@@ -210,7 +210,7 @@ public class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.Property(e => e.PaymentStatus).HasMaxLength(20);
         builder.Property(e => e.Kind).HasMaxLength(20);
         builder.Property(e => e.Status).HasMaxLength(20);
-        builder.Property(e => e.Period).HasMaxLength(7);
+        builder.Property(e => e.Period).HasMaxLength(8);
         builder.Property(e => e.Notes).HasMaxLength(Expense.NotesMaxLength);
         builder.Property(e => e.CancelReason).HasMaxLength(Expense.ReasonMaxLength);
         builder.Ignore(e => e.Folio);

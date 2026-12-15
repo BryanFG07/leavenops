@@ -520,8 +520,8 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasColumnName("payment_status");
 
                     b.Property<string>("Period")
-                        .HasMaxLength(7)
-                        .HasColumnType("character varying(7)")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
                         .HasColumnName("period");
 
                     b.Property<Guid?>("RecurringExpenseId")
@@ -837,15 +837,27 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<int>("DayOfMonth")
+                    b.Property<int?>("DayOfMonth")
                         .HasColumnType("integer")
                         .HasColumnName("day_of_month");
+
+                    b.Property<int?>("DayOfWeek")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_week");
 
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("description");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("monthly")
+                        .HasColumnName("frequency");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
@@ -875,7 +887,7 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_recurring_expenses_amount", "suggested_amount > 0");
 
-                            t.HasCheckConstraint("ck_recurring_expenses_day", "day_of_month BETWEEN 1 AND 28");
+                            t.HasCheckConstraint("ck_recurring_expenses_day", "(frequency = 'monthly' AND day_of_month BETWEEN 1 AND 28 AND day_of_week IS NULL) OR (frequency = 'weekly' AND day_of_week BETWEEN 1 AND 7 AND day_of_month IS NULL)");
                         });
                 });
 
@@ -895,8 +907,8 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
 
                     b.Property<string>("Period")
                         .IsRequired()
-                        .HasMaxLength(7)
-                        .HasColumnType("character varying(7)")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
                         .HasColumnName("period");
 
                     b.Property<Guid>("RecurringExpenseId")

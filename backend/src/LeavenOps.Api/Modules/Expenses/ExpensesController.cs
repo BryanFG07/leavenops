@@ -76,7 +76,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
             Kind = kind,
             Notes = notes,
             RecurringExpenseId = recurring?.Id,
-            Period = recurring is null ? null : incurredOn.ToString("yyyy-MM"),
+            Period = recurring is null ? null : RecurringFrequency.PeriodOf(recurring.Frequency, incurredOn),
             IdempotencyKey = request.IdempotencyKey.Value,
             CreatedById = UserId,
             CreatedAt = clock.UtcNow,

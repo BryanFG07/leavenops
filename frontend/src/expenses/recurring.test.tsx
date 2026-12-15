@@ -8,7 +8,7 @@ afterEach(cleanup)
 
 const rent = {
   id: 'rec-1', categoryId: 'cat-rent', categoryName: 'Renta', description: 'Renta del local', suggestedAmount: '4000',
-  dayOfMonth: 1, payee: 'Arrendador', isActive: true,
+  frequency: 'monthly', dayOfMonth: 1, dayOfWeek: null, payee: 'Arrendador', isActive: true,
 }
 const base = {
   'GET /api/auth/me': () => ({ status: 200, body: adminUser }),
@@ -39,12 +39,12 @@ describe('recurring expenses', () => {
   })
 
   it('skips a template for this month', async () => {
-    const calls = stubApi({ ...base, 'POST /api/recurring-expenses/rec-1/skip?month=2026-12': () => ({ status: 204 }) })
+    const calls = stubApi({ ...base, 'POST /api/recurring-expenses/rec-1/skip?period=2026-12': () => ({ status: 204 }) })
 
     renderApp('/gastos')
     await userEvent.click(await screen.findByRole('button', { name: 'Omitir este mes' }))
 
-    expect(calls.some((c) => c.key === 'POST /api/recurring-expenses/rec-1/skip?month=2026-12')).toBe(true)
+    expect(calls.some((c) => c.key === 'POST /api/recurring-expenses/rec-1/skip?period=2026-12')).toBe(true)
   })
 
   it('creates a template with its day of the month', async () => {
@@ -59,8 +59,38 @@ describe('recurring expenses', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agregar' }))
 
     expect(JSON.parse(calls.find((c) => c.key === 'POST /api/recurring-expenses')!.init.body as string)).toEqual({
-      categoryId: 'cat-rent', description: 'Internet', suggestedAmount: '499', dayOfMonth: 10, payee: null,
+      categoryId: 'cat-rent', description: 'Internet', suggestedAmount: '499', frequency: 'monthly', dayOfMonth: 10, dayOfWeek: null, payee: null,
     })
+  })
+
+  it('creates a weekly template and offers to skip it this week', async () => {
+    const gasWeekly = { ...rent, id: 'rec-2', description: 'Gas', frequency: 'weekly', dayOfMonth: null, dayOfWeek: 1 }
+    const calls = stubApi({
+      ...base,
+      'GET /api/recurring-expenses/due': () => ({ status: 200, body: [{ template: gasWeekly, period: '2026-W51', suggestedDate: '2026-12-14' }] }),
+      'POST /api/recurring-expenses': () => ({ status: 201, body: gasWeekly }),
+      'POST /api/recurring-expenses/rec-2/skip?period=2026-W51': () => ({ status: 204 }),
+    })
+
+    renderApp('/gastos/recurrentes')
+    await userEvent.click(await screen.findByRole('button', { name: '+ Gasto recurrente' }))
+    await userEvent.selectOptions(screen.getByLabelText('Categoría'), 'cat-rent')
+    await userEvent.type(screen.getByLabelText('Descripción'), 'Gas')
+    await userEvent.type(screen.getByLabelText('Monto sugerido'), '350')
+    await userEvent.click(screen.getByRole('radio', { name: 'Cada semana' }))
+    await userEvent.selectOptions(screen.getByLabelText('Día de la semana'), '3')
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar' }))
+
+    expect(JSON.parse(calls.find((c) => c.key === 'POST /api/recurring-expenses')!.init.body as string)).toMatchObject({
+      frequency: 'weekly', dayOfWeek: 3, dayOfMonth: null,
+    })
+
+    cleanup()
+    renderApp('/gastos')
+    const pending = await screen.findByRole('region', { name: 'Pendientes' })
+    expect(within(pending).getByText(/Cada lunes/)).toBeInTheDocument()
+    await userEvent.click(within(pending).getByRole('button', { name: 'Omitir esta semana' }))
+    expect(calls.some((c) => c.key === 'POST /api/recurring-expenses/rec-2/skip?period=2026-W51')).toBe(true)
   })
 
   it('reports expenses by category with operating and non-operating apart', async () => {

@@ -8,19 +8,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeavenOps.Api.Modules.Expenses;
 
-public record RecurringExpenseRequest(Guid? CategoryId, string? Description, decimal? SuggestedAmount, int? DayOfMonth, string? Payee);
+// Frequency defaults to monthly. Monthly uses DayOfMonth (1-28); weekly uses DayOfWeek (1 = Monday ... 7 = Sunday).
+public record RecurringExpenseRequest(
+    Guid? CategoryId, string? Description, decimal? SuggestedAmount, int? DayOfMonth, string? Payee,
+    string? Frequency = null, int? DayOfWeek = null);
 
 public record RecurringExpenseResponse(
-    Guid Id, Guid CategoryId, string CategoryName, string Description, decimal SuggestedAmount, int DayOfMonth, string? Payee, bool IsActive)
+    Guid Id, Guid CategoryId, string CategoryName, string Description, decimal SuggestedAmount, string Frequency,
+    int? DayOfMonth, int? DayOfWeek, string? Payee, bool IsActive)
 {
     public static RecurringExpenseResponse From(RecurringExpense r) =>
-        new(r.Id, r.CategoryId, r.Category.Name, r.Description, r.SuggestedAmount, r.DayOfMonth, r.Payee, r.IsActive);
+        new(r.Id, r.CategoryId, r.Category.Name, r.Description, r.SuggestedAmount, r.Frequency, r.DayOfMonth, r.DayOfWeek,
+            r.Payee, r.IsActive);
 }
 
-// A template proposed this month: not yet recorded nor skipped.
+// A template proposed now: not yet recorded nor skipped in its period (a month, or an ISO week).
 public record DueRecurringExpenseResponse(RecurringExpenseResponse Template, string Period, DateOnly SuggestedDate);
 
-// Monthly templates (section 5.3). They only propose; the admin confirms with POST /api/expenses.
+// Monthly and weekly templates (section 5.3). They only propose; the admin confirms with POST /api/expenses.
 [ApiController]
 [Route("api/recurring-expenses")]
 [Authorize(Policy = AuthPolicies.AdminOnly)]
@@ -30,9 +35,11 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
     [HttpGet]
     public async Task<IEnumerable<RecurringExpenseResponse>> Index()
     {
-        var rows = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category)
-            .OrderBy(r => r.DayOfMonth).ThenBy(r => r.Description).ToListAsync();
-        return rows.Select(RecurringExpenseResponse.From);
+        var rows = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).ToListAsync();
+        return rows
+            .OrderBy(r => r.Frequency == RecurringFrequency.Weekly ? 0 : 1)
+            .ThenBy(r => r.DayOfWeek ?? r.DayOfMonth).ThenBy(r => r.Description)
+            .Select(RecurringExpenseResponse.From);
     }
 
     // POST /api/recurring-expenses
@@ -74,8 +81,9 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
     }
 
     // GET /api/recurring-expenses/due?month=yyyy-MM
-    // Active templates whose day has arrived this month (all of them for a past month), without a
-    // confirmed expense for that month and not skipped.
+    // Monthly templates whose day has arrived this month (all of them for a past month), and weekly
+    // templates whose weekday has arrived this week (Monday to Sunday, current week only), without a
+    // confirmed expense or a skip in their period.
     [HttpGet("due")]
     public async Task<ActionResult<IEnumerable<DueRecurringExpenseResponse>>> Due(string? month)
     {
@@ -87,42 +95,73 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
             return ValidationProblem(ModelState);
         }
 
-        var period = start.ToString("yyyy-MM");
-        var isCurrent = start.Year == today.Year && start.Month == today.Month;
-        var recorded = db.Expenses.Where(e => e.Period == period && e.Status == ExpenseStatus.Confirmed).Select(e => e.RecurringExpenseId);
-        var skipped = db.RecurringExpenseSkips.Where(s => s.Period == period).Select(s => (Guid?)s.RecurringExpenseId);
-        var templates = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category)
-            .Where(r => r.IsActive && (!isCurrent || r.DayOfMonth <= today.Day))
-            .Where(r => !recorded.Contains(r.Id) && !skipped.Contains(r.Id))
-            .OrderBy(r => r.DayOfMonth).ThenBy(r => r.Description)
-            .ToListAsync();
+        var isCurrentMonth = start.Year == today.Year && start.Month == today.Month;
+        var monthPeriod = RecurringFrequency.PeriodOf(RecurringFrequency.Monthly, start);
+        var weekPeriod = RecurringFrequency.PeriodOf(RecurringFrequency.Weekly, today);
+        var weekStart = today.AddDays(1 - RecurringFrequency.IsoDay(today));
+        var periods = new[] { monthPeriod, weekPeriod };
 
-        return templates.Select(r =>
+        var templates = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).Where(r => r.IsActive).ToListAsync();
+        var ids = templates.Select(t => t.Id).ToList();
+        var recorded = await db.Expenses
+            .Where(e => e.RecurringExpenseId != null && ids.Contains(e.RecurringExpenseId.Value) && e.Status == ExpenseStatus.Confirmed
+                && periods.Contains(e.Period!))
+            .Select(e => new { Id = e.RecurringExpenseId!.Value, e.Period })
+            .ToListAsync();
+        var skipped = await db.RecurringExpenseSkips
+            .Where(s => ids.Contains(s.RecurringExpenseId) && periods.Contains(s.Period))
+            .Select(s => new { Id = s.RecurringExpenseId, s.Period })
+            .ToListAsync();
+        var done = recorded.Concat(skipped).Select(x => (x.Id, x.Period)).ToHashSet();
+
+        var due = new List<DueRecurringExpenseResponse>();
+        foreach (var t in templates)
         {
-            var date = start.AddDays(r.DayOfMonth - 1);
-            return new DueRecurringExpenseResponse(RecurringExpenseResponse.From(r), period, date > today ? today : date);
-        }).ToList();
+            if (t.Frequency == RecurringFrequency.Weekly)
+            {
+                if (!isCurrentMonth || t.DayOfWeek > RecurringFrequency.IsoDay(today) || done.Contains((t.Id, weekPeriod))) continue;
+                due.Add(new DueRecurringExpenseResponse(RecurringExpenseResponse.From(t), weekPeriod, weekStart.AddDays(t.DayOfWeek!.Value - 1)));
+            }
+            else
+            {
+                if ((isCurrentMonth && t.DayOfMonth > today.Day) || done.Contains((t.Id, monthPeriod))) continue;
+                var date = start.AddDays(t.DayOfMonth!.Value - 1);
+                due.Add(new DueRecurringExpenseResponse(RecurringExpenseResponse.From(t), monthPeriod, date > today ? today : date));
+            }
+        }
+        return due.OrderBy(d => d.SuggestedDate).ThenBy(d => d.Template.Description).ToList();
     }
 
-    // POST /api/recurring-expenses/{id}/skip?month=yyyy-MM ("Omitir este mes")
+    // POST /api/recurring-expenses/{id}/skip?period=yyyy-MM|yyyy-Www ("Omitir este mes / esta semana").
+    // `month` is still accepted for monthly templates.
     [HttpPost("{id:guid}/skip")]
-    public async Task<IActionResult> Skip(Guid id, string? month)
+    public async Task<IActionResult> Skip(Guid id, string? period, string? month)
     {
-        if (!await db.RecurringExpenses.AnyAsync(r => r.Id == id)) return NotFound();
-        var (start, error) = ParseMonth(month, clock.Today);
-        if (error is not null)
-        {
-            ModelState.AddModelError("month", error);
-            return ValidationProblem(ModelState);
-        }
+        var template = await db.RecurringExpenses.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id);
+        if (template is null) return NotFound();
 
-        var period = start.ToString("yyyy-MM");
-        if (!await db.RecurringExpenseSkips.AnyAsync(s => s.RecurringExpenseId == id && s.Period == period))
+        var today = clock.Today;
+        var value = period ?? month;
+        string key;
+        if (template.Frequency == RecurringFrequency.Weekly)
+        {
+            key = string.IsNullOrWhiteSpace(value) ? RecurringFrequency.PeriodOf(RecurringFrequency.Weekly, today) : value.Trim();
+            if (!IsWeekPeriod(key)) ModelState.AddModelError("period", "invalid_value");
+        }
+        else
+        {
+            var (start, error) = ParseMonth(value, today);
+            if (error is not null) ModelState.AddModelError("period", error);
+            key = RecurringFrequency.PeriodOf(RecurringFrequency.Monthly, start);
+        }
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        if (!await db.RecurringExpenseSkips.AnyAsync(s => s.RecurringExpenseId == id && s.Period == key))
         {
             db.RecurringExpenseSkips.Add(new RecurringExpenseSkip
             {
                 RecurringExpenseId = id,
-                Period = period,
+                Period = key,
                 CreatedById = AuthClaims.GetUserId(User)!.Value,
                 CreatedAt = clock.UtcNow,
             });
@@ -137,6 +176,9 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
         }
         return NoContent();
     }
+
+    private static bool IsWeekPeriod(string value) =>
+        value.Length == 8 && int.TryParse(value[..4], out _) && value[4..6] == "-W" && int.TryParse(value[6..], out var w) && w is >= 1 and <= 53;
 
     private static (DateOnly Start, string? Error) ParseMonth(string? month, DateOnly today)
     {
@@ -164,8 +206,18 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
             else if (amount > ExpensePayments.MaxAmount) ModelState.AddModelError("suggestedAmount", "too_large");
         }
 
-        if (request.DayOfMonth is null) ModelState.AddModelError("dayOfMonth", "required");
-        else if (request.DayOfMonth is < 1 or > 28) ModelState.AddModelError("dayOfMonth", "invalid_day");
+        var frequency = request.Frequency ?? RecurringFrequency.Monthly;
+        if (!RecurringFrequency.IsValid(frequency)) ModelState.AddModelError("frequency", "invalid_value");
+        else if (frequency == RecurringFrequency.Monthly)
+        {
+            if (request.DayOfMonth is null) ModelState.AddModelError("dayOfMonth", "required");
+            else if (request.DayOfMonth is < 1 or > 28) ModelState.AddModelError("dayOfMonth", "invalid_day");
+        }
+        else
+        {
+            if (request.DayOfWeek is null) ModelState.AddModelError("dayOfWeek", "required");
+            else if (request.DayOfWeek is < 1 or > 7) ModelState.AddModelError("dayOfWeek", "invalid_weekday");
+        }
 
         var payee = NameKey.Clean(request.Payee);
         if (payee.Length > Expense.PayeeMaxLength) ModelState.AddModelError("payee", "too_long");
@@ -174,7 +226,9 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
         template.CategoryId = category!.Id;
         template.Description = description;
         template.SuggestedAmount = amount;
-        template.DayOfMonth = request.DayOfMonth!.Value;
+        template.Frequency = frequency;
+        template.DayOfMonth = frequency == RecurringFrequency.Monthly ? request.DayOfMonth : null;
+        template.DayOfWeek = frequency == RecurringFrequency.Weekly ? request.DayOfWeek : null;
         template.Payee = payee.Length == 0 ? null : payee;
         return true;
     }

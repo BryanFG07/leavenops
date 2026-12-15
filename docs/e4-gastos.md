@@ -95,7 +95,9 @@ Un gasto "pagado" al registrarlo es un gasto con un pago por el total el mismo d
 | category_id | uuid → expense_categories | |
 | description | text | "Renta del local". |
 | suggested_amount | numeric(12,2) | Monto sugerido; se puede cambiar al confirmar. |
-| day_of_month | int | 1–28: desde ese día se propone en el mes. |
+| frequency | text | `monthly` (cada mes) o `weekly` (cada semana). Las plantillas existentes quedan mensuales. |
+| day_of_month | int | Mensual: 1–28, desde ese día se propone en el mes. |
+| day_of_week | int | Semanal: 1 (lunes) a 7 (domingo), desde ese día se propone en la semana. |
 | payee | text | Opcional. |
 | is_active | bool | |
 
@@ -131,10 +133,10 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 - Un retiro registrado por el cajero no se vuelve gasto solo. El administrador puede **Convertir en gasto** ese retiro: se crea el gasto pagado en efectivo ligado a ese retiro, **sin** crear otro movimiento de caja. Un retiro solo se convierte una vez (si ese gasto se cancela, el retiro queda libre otra vez y la caja no cambia, porque el dinero sí salió).
 
 ### 5.3 Gastos recurrentes
-- Cada plantilla activa se propone desde su día del mes en la lista **"Pendientes este mes"**.
+- Cada plantilla activa se propone en **Pendientes** desde su día: del mes (mensual) o de la semana (semanal; la semana va de lunes a domingo, hora de Monterrey).
 - Confirmar: un toque para abrirla (fecha, categoría, descripción y monto ya llenos) y otro para guardar. Se puede cambiar el monto.
-- Una plantilla genera como máximo un gasto por mes. Si ese gasto se cancela, la plantilla vuelve a proponerse.
-- "Omitir este mes" quita la propuesta sin registrar nada.
+- Una plantilla genera como máximo un gasto por periodo (mes o semana). Si ese gasto se cancela, la plantilla vuelve a proponerse.
+- "Omitir este mes" / "Omitir esta semana" quita la propuesta de ese periodo sin registrar nada.
 
 ### 5.3.1 Sueldo del panadero (P8)
 - Cada día que trabaja se registra un gasto "Sueldos" por pagar a su nombre (con **Repetir**, un toque).
@@ -189,7 +191,7 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | `POST /api/expenses/{id}/cancel` | Cancela con motivo |
 | `GET /api/recurring-expenses` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Plantillas |
 | `GET /api/recurring-expenses/due?month=` | Pendientes del mes |
-| `POST /api/recurring-expenses/{id}/skip?month=` | Omitir este mes |
+| `POST /api/recurring-expenses/{id}/skip?period=` | Omitir este mes (`2026-12`) o esta semana (`2026-W51`) |
 | `POST /api/{expenses\|purchases}/{id}/attachments` · `GET /api/attachments/{id}` · `DELETE /api/attachments/{id}` | Comprobantes |
 | `GET /api/reports/expenses?from=&to=&groupBy=category\|month` | Consultas |
 

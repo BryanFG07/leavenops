@@ -66,6 +66,7 @@ const errorMessages: Record<string, string> = {
   file_too_large: 'El archivo pesa más de 5 MB.',
   invalid_file_type: 'Solo fotos (JPG, PNG, WebP) o PDF.',
   invalid_day: 'Elige un día del 1 al 28.',
+  invalid_weekday: 'Elige un día de la semana.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
 }
 

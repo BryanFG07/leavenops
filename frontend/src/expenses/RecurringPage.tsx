@@ -5,7 +5,10 @@ import { decimalInput, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
 import { useExpenseCategories } from './expensesApi'
-import { useRecurringExpenses, useSaveRecurring, useSetRecurringActive, type RecurringExpense } from './recurringApi'
+import {
+  scheduleLabel, useRecurringExpenses, useSaveRecurring, useSetRecurringActive, weekdayNames,
+  type RecurringExpense, type RecurringFrequency,
+} from './recurringApi'
 
 // Monthly templates (rent, power, internet…). They show up in "Pendientes" from their day of the month.
 export function RecurringPage() {
@@ -17,7 +20,7 @@ export function RecurringPage() {
     <div>
       <ExpensesTabs />
       <p className="mb-3 text-sm text-coffee-600">
-        Cada plantilla aparece en Pendientes desde su día del mes. Tú confirmas el monto real; nunca se registra sola.
+        Cada plantilla aparece en Pendientes desde su día (del mes o de la semana). Tú confirmas el monto real; nunca se registra sola.
       </p>
       <Button onClick={() => setEditing('new')}>+ Gasto recurrente</Button>
       {editing && (
@@ -32,7 +35,7 @@ export function RecurringPage() {
             <span className={`flex-1 ${t.isActive ? '' : 'opacity-50'}`}>
               <span className="font-semibold text-coffee-800">{t.description}</span>
               <span className="block text-sm text-coffee-600">
-                Día {t.dayOfMonth} · {t.categoryName} · sugerido {formatMoney(t.suggestedAmount)}{t.payee && ` · ${t.payee}`}{!t.isActive && ' · desactivado'}
+                {scheduleLabel(t)} · {t.categoryName} · sugerido {formatMoney(t.suggestedAmount)}{t.payee && ` · ${t.payee}`}{!t.isActive && ' · desactivado'}
               </span>
             </span>
             <Button variant="ghost" onClick={() => setEditing(t)}>Editar</Button>
@@ -50,14 +53,18 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
   const [categoryId, setCategoryId] = useState(template?.categoryId ?? '')
   const [description, setDescription] = useState(template?.description ?? '')
   const [amount, setAmount] = useState(template ? Number(template.suggestedAmount).toFixed(2) : '')
-  const [day, setDay] = useState(template ? String(template.dayOfMonth) : '')
+  const [frequency, setFrequency] = useState<RecurringFrequency>(template?.frequency ?? 'monthly')
+  const [day, setDay] = useState(template?.dayOfMonth ? String(template.dayOfMonth) : '')
+  const [weekday, setWeekday] = useState(template?.dayOfWeek ? String(template.dayOfWeek) : '1')
   const [payee, setPayee] = useState(template?.payee ?? '')
 
   function submit(event: FormEvent) {
     event.preventDefault()
     save.mutate({
-      id: template?.id, categoryId, description, suggestedAmount: decimalInput(amount),
-      dayOfMonth: day.trim() === '' ? null : Number(day), payee: payee.trim() || null,
+      id: template?.id, categoryId, description, suggestedAmount: decimalInput(amount), frequency,
+      dayOfMonth: frequency === 'monthly' && day.trim() !== '' ? Number(day) : null,
+      dayOfWeek: frequency === 'weekly' ? Number(weekday) : null,
+      payee: payee.trim() || null,
     }, { onSuccess: onDone })
   }
 
@@ -72,8 +79,23 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
         onChange={(e) => setDescription(e.target.value)} error={fieldError(save.error, 'description')} />
       <TextField id="recurring-amount" label="Monto sugerido" inputMode="decimal" autoComplete="off" value={amount}
         onChange={(e) => setAmount(e.target.value)} error={fieldError(save.error, 'suggestedAmount')} />
-      <TextField id="recurring-day" label="Día del mes (1 a 28)" inputMode="numeric" autoComplete="off" value={day}
-        onChange={(e) => setDay(e.target.value.replace(/\D/g, ''))} error={fieldError(save.error, 'dayOfMonth')} />
+      <div role="radiogroup" aria-label="Frecuencia" className="grid grid-cols-2 gap-2">
+        {([['monthly', 'Cada mes'], ['weekly', 'Cada semana']] as const).map(([value, label]) => (
+          <button key={value} type="button" role="radio" aria-checked={frequency === value} onClick={() => setFrequency(value)}
+            className={`min-h-12 rounded-xl text-sm font-semibold ${frequency === value ? 'bg-coffee-800 text-cream-50' : 'bg-cream-100 text-coffee-700'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {frequency === 'monthly' ? (
+        <TextField id="recurring-day" label="Día del mes (1 a 28)" inputMode="numeric" autoComplete="off" value={day}
+          onChange={(e) => setDay(e.target.value.replace(/\D/g, ''))} error={fieldError(save.error, 'dayOfMonth')} />
+      ) : (
+        <SelectField id="recurring-weekday" label="Día de la semana" value={weekday} onChange={(e) => setWeekday(e.target.value)}
+          error={fieldError(save.error, 'dayOfWeek')}>
+          {weekdayNames.map((name, i) => <option key={name} value={String(i + 1)}>{name[0].toUpperCase() + name.slice(1)}</option>)}
+        </SelectField>
+      )}
       <TextField id="recurring-payee" label="A quién se paga (opcional)" autoComplete="off" value={payee} maxLength={80}
         onChange={(e) => setPayee(e.target.value)} />
       {generalError(save.error) && <p role="alert" className="text-sm text-red-800">{generalError(save.error)}</p>}
