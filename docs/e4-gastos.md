@@ -125,7 +125,8 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 ### 5.2 Gasto pagado con efectivo de la caja (P2)
 - Si la forma de pago es efectivo y hay una caja abierta, aparece la casilla **"Salió de la caja"**.
 - Al marcarla, en la misma operación se crea un **retiro** en esa caja con el motivo "Gasto G-000123: descripción", y el gasto queda ligado al retiro. Así el corte cuadra sin capturar dos veces.
-- Si se cancela el gasto y la caja sigue abierta, se registra un **ingreso** que lo compensa (no se borra el retiro). Si la caja ya se cerró, el corte no cambia (igual que una venta cancelada después del corte).
+- Si se cancela el gasto y su caja sigue abierta **y es la de hoy**, se registra un **ingreso** que lo compensa (no se borra el retiro). Si la caja ya se cerró (o es de un día anterior y espera su corte), el corte no cambia (igual que una venta cancelada después del corte).
+- Un retiro que salió por un gasto (aunque ese gasto se cancele) no se puede "Convertir en gasto": su efectivo ya se regresó o ya está ligado.
 - También aparece al **registrar un pago** un gasto que estaba por pagar (por ejemplo, la renta que se paga ese día con efectivo de la caja): el retiro se registra en la caja abierta en ese momento.
 - Un retiro registrado por el cajero no se vuelve gasto solo. El administrador puede **Convertir en gasto** ese retiro: se crea el gasto pagado en efectivo ligado a ese retiro, **sin** crear otro movimiento de caja. Un retiro solo se convierte una vez (si ese gasto se cancela, el retiro queda libre otra vez y la caja no cambia, porque el dinero sí salió).
 

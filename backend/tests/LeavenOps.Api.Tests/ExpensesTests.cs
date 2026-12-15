@@ -208,6 +208,44 @@ public class ExpensesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_same_payment_sent_twice_at_once_is_paid_once()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        await factory.FreshCashSessionAsync(admin, 1000m);
+        var expense = await RecordAsync(admin, Expense(categoryId, 1000m, payee: Unique("Panadero")));
+        var advance = Paid(ExpensePaymentMethod.Cash, 300m, fromRegister: true);
+        var week = new PayBalanceRequest(Guid.NewGuid(), expense.Payee, 200m, null, ExpensePaymentMethod.Cash, true);
+
+        await Task.WhenAll(
+            admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", advance),
+            admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", advance));
+        await Task.WhenAll(
+            admin.PostAsJsonAsync("/api/expenses/pay-balance", week),
+            admin.PostAsJsonAsync("/api/expenses/pay-balance", week));
+        var after = await admin.GetFromJsonAsync<ExpenseResponse>($"/api/expenses/{expense.Id}");
+        var current = await admin.CurrentCashSessionAsync();
+
+        Assert.Equal((2, 500m), (after!.Payments.Count, after.PaidAmount));
+        Assert.Equal(500m, current!.Withdrawals);
+    }
+
+    [Fact]
+    public async Task A_withdrawal_returned_by_a_cancelled_expense_cannot_be_converted()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var session = await factory.FreshCashSessionAsync(admin, 500m);
+        var expense = await RecordAsync(admin, Expense(categoryId, 60m, Paid(ExpensePaymentMethod.Cash, fromRegister: true)));
+        await admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/cancel", new CancelExpenseRequest("Error"));
+        var movements = await admin.GetFromJsonAsync<List<CashMovementResponse>>($"/api/cash-sessions/{session.Id}/movements");
+        var withdrawal = movements!.Single(m => m.Type == CashMovementType.Withdrawal);
+
+        var converted = await admin.PostAsJsonAsync($"/api/cash-movements/{withdrawal.Id}/expense",
+            new ConvertCashMovementRequest(categoryId, null, null, null));
+
+        Assert.Equal("already_expense", (await converted.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+    }
+
+    [Fact]
     public async Task Invalid_expenses_are_rejected()
     {
         var (admin, categoryId) = await SetupAsync();

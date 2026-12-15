@@ -114,6 +114,11 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         catch (DbUpdateException ex) when (ex.IsUniqueViolation("ix_expenses_recurring_period"))
         {
             await transaction.RollbackAsync();
+            db.ChangeTracker.Clear();
+            if (await Full().SingleOrDefaultAsync(e => e.IdempotencyKey == request.IdempotencyKey) is { } replay)
+            {
+                return Ok(ExpenseResponse.From(replay));
+            }
             return Conflict(new { error = "already_recorded_this_month" });
         }
 
@@ -208,6 +213,13 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         var expense = await db.Expenses.FromSql($"SELECT * FROM expenses WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync();
         if (expense is null) return NotFound();
         if (expense.Status == ExpenseStatus.Cancelled) return Conflict(new { error = "expense_cancelled" });
+        // A concurrent request with the same key may have paid while this one waited for the lock.
+        if (await db.ExpensePayments.AnyAsync(p => p.PaymentGroupId == request.IdempotencyKey))
+        {
+            await transaction.RollbackAsync();
+            db.ChangeTracker.Clear();
+            return ExpenseResponse.From((await LoadAsync(id))!);
+        }
         if (expense.Balance == 0) return Conflict(new { error = "already_paid" });
 
         var payment = ExpensePayments.Validate(request, "", expense.IncurredOn, today, ModelState);
@@ -310,6 +322,12 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
                 FOR UPDATE
                 """)
             .ToListAsync();
+        if (await db.ExpensePayments.AnyAsync(p => p.PaymentGroupId == request.IdempotencyKey))
+        {
+            await transaction.RollbackAsync();
+            db.ChangeTracker.Clear();
+            return await BalanceResultAsync(key, payee!, request.IdempotencyKey!.Value);
+        }
         var owed = pending.Sum(e => e.Balance);
         if (owed == 0) return Conflict(new { error = "nothing_owed" });
 
@@ -375,7 +393,8 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         {
             var sessionId = await db.CashMovements.Where(m => m.Id == refund.MovementId).Select(m => m.CashSessionId).SingleAsync();
             var session = await db.CashSessions.FromSql($"SELECT * FROM cash_sessions WHERE id = {sessionId} FOR UPDATE").SingleAsync();
-            if (session.Status != CashSessionStatus.Open) continue;
+            // A closed register is never recalculated, and an outdated one only waits for its close-out.
+            if (session.Status != CashSessionStatus.Open || session.BusinessDate != clock.Today) continue;
             ExpensePayments.AddMovement(db, session.Id, CashMovementType.Deposit, refund.Amount,
                 $"Cancelación gasto {expense.Folio}", UserId, clock.UtcNow);
         }
@@ -396,8 +415,10 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         var movement = await db.CashMovements.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id);
         if (movement is null) return NotFound();
         if (movement.Type != CashMovementType.Withdrawal) return Conflict(new { error = "not_a_withdrawal" });
-        var alreadyExpense = await db.Expenses.AnyAsync(e => e.Status == ExpenseStatus.Confirmed
-            && (e.SourceCashMovementId == id || e.Payments.Any(p => p.CashMovementId == id)));
+        // A withdrawal made by an expense payment belongs to that expense even if it was cancelled
+        // (its cash may already have been returned with a deposit).
+        var alreadyExpense = await db.ExpensePayments.AnyAsync(p => p.CashMovementId == id
+                && db.Expenses.Any(e => e.Id == p.ExpenseId && (e.Status == ExpenseStatus.Confirmed || e.SourceCashMovementId != id)));
         if (alreadyExpense) return Conflict(new { error = "already_expense" });
 
         var category = request.CategoryId is null ? null : await db.ExpenseCategories.SingleOrDefaultAsync(c => c.Id == request.CategoryId);

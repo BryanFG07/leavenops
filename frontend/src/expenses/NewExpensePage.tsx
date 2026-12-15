@@ -5,7 +5,7 @@ import { TextField } from '../components/Field'
 import { ApiError } from '../lib/api'
 import { businessToday } from '../lib/businessDate'
 import { decimalInput } from '../lib/format'
-import { errorMessage, fieldError } from '../lib/messages'
+import { errorMessage, fieldError, generalError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
 import { useExpense, useExpenseCategories, useRecordExpense } from './expensesApi'
 import { useRecurringExpenses, type RecurringExpense } from './recurringApi'
@@ -36,6 +36,7 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
   const categories = useExpenseCategories()
   const record = useRecordExpense()
   const [idempotencyKey] = useState(() => crypto.randomUUID())
+  const [paymentKey] = useState(() => crypto.randomUUID())
   const [categoryId, setCategoryId] = useState(source?.categoryId ?? template?.categoryId ?? '')
   const [amount, setAmount] = useState(source ? Number(source.amount).toFixed(2) : template ? Number(template.suggestedAmount).toFixed(2) : '')
   const [description, setDescription] = useState(source?.description ?? template?.description ?? '')
@@ -61,13 +62,15 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
       notes: notes.trim() || null,
       recurringExpenseId: template?.id ?? null,
       payment: paid
-        ? { idempotencyKey: crypto.randomUUID(), amount: null, paidOn: null, method: payment.method, fromCashRegister: payment.fromCashRegister }
+        ? { idempotencyKey: paymentKey, amount: null, paidOn: null, method: payment.method, fromCashRegister: payment.fromCashRegister }
         : null,
     }, { onSuccess: (expense) => navigate(`/gastos/${expense.id}`) })
   }
 
   const general = record.error instanceof ApiError && record.error.code ? errorMessage(record.error.code)
     : fieldError(record.error, 'payment.paidOn') ?? fieldError(record.error, 'payment.method') ?? fieldError(record.error, 'payment.fromCashRegister')
+      ?? fieldError(record.error, 'payment.amount') ?? fieldError(record.error, 'notes') ?? fieldError(record.error, 'kind')
+      ?? generalError(record.error)
 
   return (
     <div>

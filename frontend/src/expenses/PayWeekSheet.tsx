@@ -24,7 +24,8 @@ export function PayWeekSheet({ payee, onClose }: { payee: string; onClose: () =>
   const w = week.data
   // The suggestion fills the field once; "0" or empty means no rest day this week.
   const restValue = restDay ?? (w && !w.hasRestDay && w.suggestedRestDay ? Number(w.suggestedRestDay).toFixed(2) : '0')
-  const restCents = restValue.trim() === '' ? 0 : toCents(restValue)
+  // Once the rest day is recorded (also after a failed payment), it is part of "owed" already.
+  const restCents = w?.hasRestDay || restValue.trim() === '' ? 0 : toCents(restValue)
   const owedCents = w ? toCents(w.owed) : 0
   const totalCents = owedCents + (Number.isNaN(restCents) ? 0 : restCents)
   const salaries = categories.data?.find((c) => c.name.toLowerCase() === 'sueldos' && c.isActive) ?? categories.data?.find((c) => c.isActive)
@@ -38,7 +39,7 @@ export function PayWeekSheet({ payee, onClose }: { payee: string; onClose: () =>
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy || !w || Number.isNaN(restCents) || totalCents <= 0) return
+    if (busy || !w || Number.isNaN(restCents) || totalCents <= 0 || (restCents > 0 && !salaries)) return
     if (restCents > 0 && salaries) {
       await recordRestDay.mutateAsync({
         idempotencyKey: keys.restDay,
@@ -97,6 +98,7 @@ export function PayWeekSheet({ payee, onClose }: { payee: string; onClose: () =>
               </div>
             </dl>
             <PaymentFields value={payment} onChange={setPayment} />
+            {restCents > 0 && !salaries && <p role="alert" className="text-sm text-red-800">Activa una categoría de gasto para registrar el día de descanso.</p>}
             {errorText && <p role="alert" className="text-sm text-red-800">{errorText}</p>}
             <Button type="submit" className="w-full" disabled={busy || Number.isNaN(restCents) || totalCents <= 0}>
               {busy ? 'Guardando…' : `Pagar ${formatMoney(totalCents / 100)}`}

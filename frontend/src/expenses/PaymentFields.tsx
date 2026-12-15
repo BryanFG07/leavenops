@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { businessToday } from '../lib/businessDate'
 import { useCurrentCashSession } from '../sales/salesApi'
 import { expenseMethodLabels, type ExpensePaymentMethod } from './types'
@@ -11,6 +12,11 @@ export interface PaymentDraft {
 export function PaymentFields({ value, onChange }: { value: PaymentDraft; onChange: (value: PaymentDraft) => void }) {
   const session = useCurrentCashSession()
   const registerOpen = !!session.data && session.data.businessDate === businessToday()
+
+  // A hidden checkbox never sends "from the register" (register closed or a new day).
+  useEffect(() => {
+    if (value.fromCashRegister && session.isSuccess && !registerOpen) onChange({ ...value, fromCashRegister: false })
+  }, [value, registerOpen, session.isSuccess, onChange])
 
   return (
     <div className="space-y-3">

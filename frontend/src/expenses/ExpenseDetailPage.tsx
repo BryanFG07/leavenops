@@ -90,13 +90,14 @@ function PaymentForm({ expense }: { expense: Expense }) {
     pay.mutate({ idempotencyKey, amount: decimalInput(amount), paidOn, method: payment.method, fromCashRegister: payment.fromCashRegister }, {
       onSuccess: () => {
         setAmount('')
+        setPayment((p) => ({ ...p, fromCashRegister: false }))
         setIdempotencyKey(crypto.randomUUID())
       },
     })
   }
 
   const general = pay.error instanceof ApiError && pay.error.code ? errorMessage(pay.error.code)
-    : fieldError(pay.error, 'paidOn') ?? fieldError(pay.error, 'fromCashRegister')
+    : fieldError(pay.error, 'paidOn') ?? fieldError(pay.error, 'fromCashRegister') ?? fieldError(pay.error, 'method') ?? generalError(pay.error)
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-cream-200 bg-white p-5">

@@ -121,6 +121,33 @@ describe('expenses', () => {
     expect(body(calls, 'POST /api/expenses/pay-balance')).toMatchObject({ payee: 'Panadero', amount: null, method: 'cash' })
   })
 
+  it('does not count the rest day twice after a failed payment', async () => {
+    let restRecorded = false
+    stubApi({
+      ...base,
+      'GET /api/expenses/week?*': () => ({
+        status: 200,
+        body: {
+          payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67',
+          hasRestDay: restRecorded, owed: restRecorded ? '2916.67' : '2500',
+        },
+      }),
+      'POST /api/expenses': () => {
+        restRecorded = true
+        return { status: 201, body: expense }
+      },
+      'POST /api/expenses/pay-balance': () => ({ status: 409, body: { error: 'no_open_cash_session' } }),
+    })
+
+    renderApp('/gastos')
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar $2,916.67' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Abre la caja primero.')
+    await waitFor(() => expect(screen.getByTestId('week-total')).toHaveTextContent('$2,916.67'))
+    expect(screen.getByText('El día de descanso de esta semana ya está registrado.')).toBeInTheDocument()
+  })
+
   it('skips the rest day when set to zero', async () => {
     const calls = stubApi({
       ...base,

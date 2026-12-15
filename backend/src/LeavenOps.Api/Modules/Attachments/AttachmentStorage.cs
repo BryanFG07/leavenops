@@ -13,10 +13,19 @@ public class AttachmentStorage
         Directory.CreateDirectory(_root);
     }
 
+    // A failed copy (client gone, disk full) leaves no partial file behind.
     public async Task SaveAsync(string key, Stream content)
     {
-        await using var file = new FileStream(PathFor(key), FileMode.CreateNew, FileAccess.Write);
-        await content.CopyToAsync(file);
+        try
+        {
+            await using var file = new FileStream(PathFor(key), FileMode.CreateNew, FileAccess.Write);
+            await content.CopyToAsync(file);
+        }
+        catch
+        {
+            Delete(key);
+            throw;
+        }
     }
 
     public Stream? Open(string key)

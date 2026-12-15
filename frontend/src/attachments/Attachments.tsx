@@ -53,9 +53,10 @@ export function Attachments({ owner, ownerId }: { owner: AttachmentOwner; ownerI
     if (file) add.mutate(file)
   }
 
-  const error = add.error instanceof ApiError
-    ? errorMessage(add.error.code ?? add.error.fieldErrors.file?.[0])
-    : add.error ? errorMessage(undefined) : undefined
+  const failed = add.error ?? remove.error
+  const error = failed instanceof ApiError
+    ? errorMessage(failed.code ?? failed.fieldErrors.file?.[0])
+    : failed ? errorMessage(undefined) : undefined
 
   return (
     <section aria-label="Comprobantes" className="rounded-2xl border border-cream-200 bg-white p-5">

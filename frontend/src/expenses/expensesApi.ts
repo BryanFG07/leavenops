@@ -7,7 +7,7 @@ export const expenseKeys = {
   categories: ['expense-categories'] as const,
   list: (from: string, to: string) => ['expenses', 'list', from, to] as const,
   detail: (id: string) => ['expenses', 'detail', id] as const,
-  pending: ['expenses', 'pending'] as const,
+  pending: (from: string, to: string) => ['expenses', 'pending', from, to] as const,
   balances: ['expenses', 'balances'] as const,
   week: (payee: string) => ['expenses', 'week', payee] as const,
 }
@@ -23,7 +23,7 @@ export function useExpenses(from: string, to: string) {
 // Pending and partly paid expenses in the range, oldest first, for the "Pendientes" section.
 export function usePendingExpenses(from: string, to: string) {
   return useQuery({
-    queryKey: expenseKeys.pending,
+    queryKey: expenseKeys.pending(from, to),
     queryFn: async () => {
       const [pending, partial] = await Promise.all([
         api<ExpenseSummary[]>(`/api/expenses?from=${from}&to=${to}&status=confirmed&paymentStatus=pending`),
