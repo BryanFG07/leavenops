@@ -29,15 +29,15 @@ export function ExpensesPage() {
   const pending = usePendingExpenses(yearAgo(today), today)
   const balances = useBalances()
   const categories = useExpenseCategories()
-  const [paying, setPaying] = useState<string | null>(null)
+  const [paying, setPaying] = useState<{ personId: string; payee: string } | null>(null)
   const due = useDueRecurring()
   const skip = useSkipRecurring()
 
   const confirmed = (expenses.data ?? []).filter((e) => e.status === 'confirmed')
   const totalCents = confirmed.reduce((sum, e) => sum + toCents(e.amount), 0)
-  // Wages with a payee are paid with "Pagar semana"; everything else pending is listed one by one.
+  // Wages are paid per person with "Pagar semana"; everything else pending is listed one by one.
   const wagesNames = new Set((categories.data ?? []).filter((c) => c.isWages).map((c) => c.name))
-  const withoutPayee = (pending.data ?? []).filter((e) => !(e.payee && wagesNames.has(e.categoryName)))
+  const withoutPayee = (pending.data ?? []).filter((e) => !(e.personId && wagesNames.has(e.categoryName)))
 
   return (
     <div>
@@ -64,14 +64,14 @@ export function ExpensesPage() {
               </li>
             ))}
             {balances.data?.map((b) => (
-              <li key={b.payee} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3">
+              <li key={b.personId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3">
                 <span>
                   <span className="font-semibold text-coffee-800">{b.payee}</span>
                   <span className="block text-sm text-coffee-600">
                     Le debes <strong>{formatMoney(b.owed)}</strong> · {b.pendingCount} {b.pendingCount === 1 ? 'gasto' : 'gastos'} desde {formatDate(b.oldestIncurredOn)}
                   </span>
                 </span>
-                <Button onClick={() => setPaying(b.payee)}>Pagar semana</Button>
+                <Button onClick={() => setPaying({ personId: b.personId, payee: b.payee })}>Pagar semana</Button>
               </li>
             ))}
             {withoutPayee.map((e) => (
@@ -106,7 +106,7 @@ export function ExpensesPage() {
         </ul>
       )}
 
-      {paying && <PayWeekSheet payee={paying} onClose={() => setPaying(null)} />}
+      {paying && <PayWeekSheet personId={paying.personId} payee={paying.payee} onClose={() => setPaying(null)} />}
     </div>
   )
 }

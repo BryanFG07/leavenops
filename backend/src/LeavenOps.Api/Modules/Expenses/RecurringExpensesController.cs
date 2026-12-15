@@ -10,16 +10,16 @@ namespace LeavenOps.Api.Modules.Expenses;
 
 // Frequency defaults to monthly. Monthly uses DayOfMonth (1-28); weekly uses DayOfWeek (1 = Monday ... 7 = Sunday).
 public record RecurringExpenseRequest(
-    Guid? CategoryId, string? Description, decimal? SuggestedAmount, int? DayOfMonth, string? Payee,
+    Guid? CategoryId, string? Description, decimal? SuggestedAmount, int? DayOfMonth, Guid? PersonId,
     string? Frequency = null, int? DayOfWeek = null);
 
 public record RecurringExpenseResponse(
     Guid Id, Guid CategoryId, string CategoryName, string Description, decimal SuggestedAmount, string Frequency,
-    int? DayOfMonth, int? DayOfWeek, string? Payee, bool IsActive)
+    int? DayOfMonth, int? DayOfWeek, Guid? PersonId, string? Payee, bool IsActive)
 {
     public static RecurringExpenseResponse From(RecurringExpense r) =>
         new(r.Id, r.CategoryId, r.Category.Name, r.Description, r.SuggestedAmount, r.Frequency, r.DayOfMonth, r.DayOfWeek,
-            r.Payee, r.IsActive);
+            r.PersonId, r.Person?.Name, r.IsActive);
 }
 
 // A template proposed now: not yet recorded nor skipped in its period (a month, or an ISO week).
@@ -35,7 +35,7 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
     [HttpGet]
     public async Task<IEnumerable<RecurringExpenseResponse>> Index()
     {
-        var rows = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).ToListAsync();
+        var rows = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).Include(r => r.Person).ToListAsync();
         return rows
             .OrderBy(r => r.Frequency == RecurringFrequency.Weekly ? 0 : 1)
             .ThenBy(r => r.DayOfWeek ?? r.DayOfMonth).ThenBy(r => r.Description)
@@ -101,12 +101,12 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
         var weekStart = today.AddDays(1 - RecurringFrequency.IsoDay(today));
         var periods = new[] { monthPeriod, weekPeriod };
 
-        var templates = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).Where(r => r.IsActive).ToListAsync();
+        var templates = await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).Include(r => r.Person).Where(r => r.IsActive).ToListAsync();
         var ids = templates.Select(t => t.Id).ToList();
         var recorded = await db.Expenses
             .Where(e => e.RecurringExpenseId != null && ids.Contains(e.RecurringExpenseId.Value) && e.Status == ExpenseStatus.Confirmed
                 && periods.Contains(e.Period!))
-            .Select(e => new { Id = e.RecurringExpenseId!.Value, e.Period })
+            .Select(e => new { Id = e.RecurringExpenseId!.Value, Period = e.Period! })
             .ToListAsync();
         var skipped = await db.RecurringExpenseSkips
             .Where(s => ids.Contains(s.RecurringExpenseId) && periods.Contains(s.Period))
@@ -219,8 +219,12 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
             else if (request.DayOfWeek is < 1 or > 7) ModelState.AddModelError("dayOfWeek", "invalid_weekday");
         }
 
-        var payee = NameKey.Clean(request.Payee);
-        if (payee.Length > Expense.PayeeMaxLength) ModelState.AddModelError("payee", "too_long");
+        // A wage template always says who it pays, like a wage expense.
+        if (request.PersonId is null && category?.Id == ExpenseCategory.WagesId) ModelState.AddModelError("personId", "required");
+        else if (request.PersonId is not null && !await db.People.AnyAsync(p => p.Id == request.PersonId && p.IsActive))
+        {
+            ModelState.AddModelError("personId", "not_found");
+        }
         if (!ModelState.IsValid) return false;
 
         template.CategoryId = category!.Id;
@@ -229,10 +233,10 @@ public class RecurringExpensesController(AppDbContext db, BusinessClock clock) :
         template.Frequency = frequency;
         template.DayOfMonth = frequency == RecurringFrequency.Monthly ? request.DayOfMonth : null;
         template.DayOfWeek = frequency == RecurringFrequency.Weekly ? request.DayOfWeek : null;
-        template.Payee = payee.Length == 0 ? null : payee;
+        template.PersonId = request.PersonId;
         return true;
     }
 
     private async Task<RecurringExpenseResponse> ResponseAsync(Guid id) =>
-        RecurringExpenseResponse.From(await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).SingleAsync(r => r.Id == id));
+        RecurringExpenseResponse.From(await db.RecurringExpenses.AsNoTracking().Include(r => r.Category).Include(r => r.Person).SingleAsync(r => r.Id == id));
 }

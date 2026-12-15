@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { errorMessage } from '../lib/messages'
 import { ApiError } from '../lib/api'
 import { useConvertMovement, useExpenseCategories } from './expensesApi'
+import { PersonPicker } from './PersonPicker'
 
 // Admin only: records a cashier's withdrawal as an expense, without another register movement.
 export function ConvertMovement({ movementId, expenseId }: { movementId: string; expenseId: string | null | undefined }) {
@@ -10,6 +11,9 @@ export function ConvertMovement({ movementId, expenseId }: { movementId: string;
   const convert = useConvertMovement()
   const [open, setOpen] = useState(false)
   const [categoryId, setCategoryId] = useState('')
+  const [personId, setPersonId] = useState('')
+  // Wages always say who was paid.
+  const wages = categories.data?.find((c) => c.id === categoryId)?.isWages ?? false
 
   if (expenseId) {
     return <Link to={`/gastos/${expenseId}`} className="text-sm font-semibold text-coffee-700 underline">Ver gasto</Link>
@@ -29,8 +33,13 @@ export function ConvertMovement({ movementId, expenseId }: { movementId: string;
         <option value="">Categoría…</option>
         {categories.data?.filter((c) => c.isActive).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
-      <button type="button" disabled={!categoryId || convert.isPending}
-        onClick={() => convert.mutate({ movementId, categoryId })}
+      {wages && (
+        <span className="w-full">
+          <PersonPicker id={`convert-person-${movementId}`} value={personId} required onChange={(p) => setPersonId(p?.id ?? '')} />
+        </span>
+      )}
+      <button type="button" disabled={!categoryId || (wages && !personId) || convert.isPending}
+        onClick={() => convert.mutate({ movementId, categoryId, personId: wages ? personId : null })}
         className="rounded-lg bg-coffee-800 px-3 py-1 text-sm font-semibold text-cream-50 disabled:opacity-50">
         Convertir
       </button>

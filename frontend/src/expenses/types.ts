@@ -36,6 +36,7 @@ export interface Expense {
   paidAmount: string
   balance: string
   paymentStatus: PaymentStatus
+  personId: string | null
   payee: string | null
   supplierId: string | null
   supplierName: string | null
@@ -60,6 +61,7 @@ export interface ExpenseSummary {
   categoryName: string
   categoryType: ExpenseCategoryType
   description: string
+  personId: string | null
   payee: string | null
   amount: string
   balance: string
@@ -69,6 +71,7 @@ export interface ExpenseSummary {
 }
 
 export interface PayeeBalance {
+  personId: string
   payee: string
   owed: string
   pendingCount: number
@@ -76,6 +79,7 @@ export interface PayeeBalance {
 }
 
 export interface PayeeWeek {
+  personId: string
   payee: string
   weekStart: string
   weekEnd: string

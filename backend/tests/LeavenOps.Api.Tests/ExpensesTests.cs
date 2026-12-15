@@ -16,8 +16,15 @@ public class ExpensesTests(ApiFactory factory)
         new(Guid.NewGuid(), amount, null, method, fromRegister);
 
     private static RecordExpenseRequest Expense(Guid categoryId, decimal amount, ExpensePaymentRequest? payment = null,
-        string? payee = null, DateOnly? on = null, string kind = ExpenseKind.Regular, string description = "Recarga de gas") =>
-        new(Guid.NewGuid(), on ?? Today, categoryId, description, amount, payee, null, kind, null, payment, null);
+        Guid? person = null, DateOnly? on = null, string kind = ExpenseKind.Regular, string description = "Recarga de gas") =>
+        new(Guid.NewGuid(), on ?? Today, categoryId, description, amount, person, null, kind, null, payment, null);
+
+    private static async Task<Guid> PersonAsync(HttpClient admin, string name = "Panadero", decimal? dailyRate = null)
+    {
+        var response = await admin.PostAsJsonAsync("/api/people", new PersonRequest(Unique(name), dailyRate, null));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<PersonResponse>())!.Id;
+    }
 
     private async Task<(HttpClient Admin, Guid CategoryId)> SetupAsync()
     {
@@ -63,7 +70,7 @@ public class ExpensesTests(ApiFactory factory)
     public async Task A_pending_expense_is_paid_in_parts()
     {
         var (admin, categoryId) = await SetupAsync();
-        var expense = await RecordAsync(admin, Expense(categoryId, 500m, payee: Unique("Panadero")));
+        var expense = await RecordAsync(admin, Expense(categoryId, 500m, person: await PersonAsync(admin)));
 
         var advance = await admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", Paid(ExpensePaymentMethod.Cash, 200m));
         var partial = await advance.Content.ReadFromJsonAsync<ExpenseResponse>();
@@ -135,11 +142,11 @@ public class ExpensesTests(ApiFactory factory)
         var (admin, _) = await SetupAsync();
         var categoryId = ExpenseCategory.WagesId;
         await factory.FreshCashSessionAsync(admin, 2000m);
-        var baker = Unique("Panadero");
+        var baker = await PersonAsync(admin);
         var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
-        var first = await RecordAsync(admin, Expense(categoryId, 500m, payee: baker, on: monday, description: "Sueldo"));
+        var first = await RecordAsync(admin, Expense(categoryId, 500m, person: baker, on: monday, description: "Sueldo"));
         await admin.PostAsJsonAsync($"/api/expenses/{first.Id}/payments", Paid(ExpensePaymentMethod.Cash, 200m));
-        var second = await RecordAsync(admin, Expense(categoryId, 500m, payee: $" {baker.ToUpperInvariant()} ", on: Today, description: "Sueldo"));
+        var second = await RecordAsync(admin, Expense(categoryId, 500m, person: baker, on: Today, description: "Sueldo"));
 
         var balances = await admin.GetFromJsonAsync<List<PayeeBalanceResponse>>("/api/expenses/balances");
         var payWeek = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
@@ -148,7 +155,7 @@ public class ExpensesTests(ApiFactory factory)
         var after = await admin.GetFromJsonAsync<ExpenseResponse>($"/api/expenses/{second.Id}");
         var current = await admin.CurrentCashSessionAsync();
 
-        Assert.Equal((800m, 2), balances!.Where(b => b.Payee.Equals(baker, StringComparison.OrdinalIgnoreCase))
+        Assert.Equal((800m, 2), balances!.Where(b => b.PersonId == baker)
             .Select(b => (b.Owed, b.PendingCount)).Single());
         Assert.Equal((600m, 200m), (result!.Paid, result.Owed));
         Assert.Equal((ExpensePaymentStatus.Partial, 200m), (after!.PaymentStatus, after.Balance));
@@ -160,17 +167,17 @@ public class ExpensesTests(ApiFactory factory)
     {
         var (admin, _) = await SetupAsync();
         var categoryId = ExpenseCategory.WagesId;
-        var baker = Unique("Panadero");
+        var baker = await PersonAsync(admin);
         var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7)).AddDays(-7);
         for (var day = 0; day < 5; day++)
         {
-            await RecordAsync(admin, Expense(categoryId, 500m, payee: baker, on: monday.AddDays(day), description: "Sueldo"));
+            await RecordAsync(admin, Expense(categoryId, 500m, person: baker, on: monday.AddDays(day), description: "Sueldo"));
         }
 
-        var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(baker)}&date={monday.AddDays(6):yyyy-MM-dd}");
+        var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={baker}&date={monday.AddDays(6):yyyy-MM-dd}");
 
         // Without a date (paying on a later day), it is the week of the latest pending work day.
-        var undated = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(baker)}");
+        var undated = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={baker}");
 
         Assert.Equal((monday, monday.AddDays(6), 5, (decimal?)500m, (decimal?)416.67m, false, 2500m),
             (week!.WeekStart, week.WeekEnd, week.DaysWorked, week.DailyRate, week.SuggestedRestDay, week.HasRestDay, week.Owed));
@@ -181,24 +188,24 @@ public class ExpensesTests(ApiFactory factory)
     public async Task Only_unpaid_wages_have_a_payee_balance_and_a_week()
     {
         var (admin, otherCategory) = await SetupAsync();
-        var supplier = Unique("Gasera");
-        var baker = Unique("Panadero");
-        await RecordAsync(admin, Expense(otherCategory, 900m, payee: supplier));
-        await RecordAsync(admin, Expense(otherCategory, 100m, payee: baker));
-        await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, payee: baker, description: "Sueldo"));
+        var supplier = await PersonAsync(admin, "Gasera");
+        var baker = await PersonAsync(admin);
+        await RecordAsync(admin, Expense(otherCategory, 900m, person: supplier));
+        await RecordAsync(admin, Expense(otherCategory, 100m, person: baker));
+        await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: baker, description: "Sueldo"));
 
         var balances = await admin.GetFromJsonAsync<List<PayeeBalanceResponse>>("/api/expenses/balances");
-        var supplierWeek = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(supplier)}");
+        var supplierWeek = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={supplier}");
         var paySupplier = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
             new PayBalanceRequest(Guid.NewGuid(), supplier, null, null, ExpensePaymentMethod.Cash, false));
         var payBaker = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
             new PayBalanceRequest(Guid.NewGuid(), baker, null, null, ExpensePaymentMethod.Cash, false));
         var bakerOther = (await admin.GetFromJsonAsync<List<ExpenseSummaryResponse>>(
-            $"/api/expenses?payee={Uri.EscapeDataString(baker)}&paymentStatus=pending"))!;
+            $"/api/expenses?personId={baker}&paymentStatus=pending"))!;
         var categories = await admin.GetFromJsonAsync<List<ExpenseCategoryResponse>>("/api/expense-categories");
 
-        Assert.DoesNotContain(balances!, b => b.Payee == supplier);
-        Assert.Equal((500m, 1), balances!.Where(b => b.Payee == baker).Select(b => (b.Owed, b.PendingCount)).Single());
+        Assert.DoesNotContain(balances!, b => b.PersonId == supplier);
+        Assert.Equal((500m, 1), balances!.Where(b => b.PersonId == baker).Select(b => (b.Owed, b.PendingCount)).Single());
         Assert.Equal((0, 0m), (supplierWeek!.DaysWorked, supplierWeek.Owed));
         Assert.Equal("nothing_owed", (await paySupplier.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
         Assert.Equal(500m, (await payBaker.Content.ReadFromJsonAsync<PayBalanceResponse>())!.Paid);
@@ -245,9 +252,9 @@ public class ExpensesTests(ApiFactory factory)
         var (admin, _) = await SetupAsync();
         var categoryId = ExpenseCategory.WagesId;
         await factory.FreshCashSessionAsync(admin, 1000m);
-        var expense = await RecordAsync(admin, Expense(categoryId, 1000m, payee: Unique("Panadero")));
+        var expense = await RecordAsync(admin, Expense(categoryId, 1000m, person: await PersonAsync(admin)));
         var advance = Paid(ExpensePaymentMethod.Cash, 300m, fromRegister: true);
-        var week = new PayBalanceRequest(Guid.NewGuid(), expense.Payee, 200m, null, ExpensePaymentMethod.Cash, true);
+        var week = new PayBalanceRequest(Guid.NewGuid(), expense.PersonId, 200m, null, ExpensePaymentMethod.Cash, true);
 
         await Task.WhenAll(
             admin.PostAsJsonAsync($"/api/expenses/{expense.Id}/payments", advance),
@@ -279,6 +286,51 @@ public class ExpensesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Wages_need_an_active_person_and_use_the_persons_daily_rate()
+    {
+        var (admin, _) = await SetupAsync();
+        var baker = await PersonAsync(admin, dailyRate: 480m);
+        var retired = await PersonAsync(admin, "Ayudante");
+        await admin.PatchAsJsonAsync($"/api/people/{retired}/active", new { isActive = false });
+        var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7)).AddDays(-14);
+
+        var withoutPerson = await admin.PostAsJsonAsync("/api/expenses", Expense(ExpenseCategory.WagesId, 500m, description: "Sueldo"));
+        var withInactive = await admin.PostAsJsonAsync("/api/expenses", Expense(ExpenseCategory.WagesId, 500m, person: retired, description: "Sueldo"));
+        for (var day = 0; day < 3; day++)
+        {
+            await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: baker, on: monday.AddDays(day), description: "Sueldo"));
+        }
+        var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={baker}&date={monday:yyyy-MM-dd}");
+
+        Assert.Equal(["required"], (await withoutPerson.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
+        Assert.Equal(["inactive"], (await withInactive.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
+        // The person's usual daily pay (480) wins over the amounts recorded: 480 × 3 ÷ 6.
+        Assert.Equal(((decimal?)480m, (decimal?)240m), (week!.DailyRate, week.SuggestedRestDay));
+    }
+
+    [Fact]
+    public async Task The_people_catalog_keeps_names_unique_and_validates()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var name = Unique("Panadero  Juan");
+
+        var created = await admin.PostAsJsonAsync("/api/people", new PersonRequest($" {name} ", 500m, "Turno de noche"));
+        var duplicate = await admin.PostAsJsonAsync("/api/people", new PersonRequest(name.ToUpperInvariant(), null, null));
+        var invalid = await admin.PostAsJsonAsync("/api/people", new PersonRequest(" ", 0m, new string('x', 501)));
+        var cashier = await factory.LoggedInCashierAsync();
+        var person = await created.Content.ReadFromJsonAsync<PersonResponse>();
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal((Shared.Text.NameKey.Clean(name), (decimal?)500m, true), (person!.Name, person.DailyRate, person.IsActive));
+        Assert.Equal("name_taken", (await duplicate.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+        var errors = (await invalid.Content.ReadFromJsonAsync<ValidationBody>())!.Errors;
+        Assert.Equal(["required"], errors["name"]);
+        Assert.Equal(["must_be_positive"], errors["dailyRate"]);
+        Assert.Equal(["too_long"], errors["notes"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cashier.GetAsync("/api/people")).StatusCode);
+    }
+
+    [Fact]
     public async Task Invalid_expenses_are_rejected()
     {
         var (admin, categoryId) = await SetupAsync();
@@ -295,7 +347,7 @@ public class ExpensesTests(ApiFactory factory)
         Assert.Equal(["must_be_positive"], errors["amount"]);
         Assert.Equal(["invalid_type"], errors["kind"]);
         Assert.Equal(["invalid_payment_method"], errors["payment.method"]);
-        Assert.Equal(["required"], (await restDayWithoutPayee.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["payee"]);
+        Assert.Equal(["required"], (await restDayWithoutPayee.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
     }
 
     [Fact]

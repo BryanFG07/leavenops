@@ -9,7 +9,7 @@ export const expenseKeys = {
   detail: (id: string) => ['expenses', 'detail', id] as const,
   pending: (from: string, to: string) => ['expenses', 'pending', from, to] as const,
   balances: ['expenses', 'balances'] as const,
-  week: (payee: string) => ['expenses', 'week', payee] as const,
+  week: (personId: string) => ['expenses', 'week', personId] as const,
 }
 
 export function useExpenseCategories() {
@@ -42,10 +42,10 @@ export function useBalances() {
   return useQuery({ queryKey: expenseKeys.balances, queryFn: () => api<PayeeBalance[]>('/api/expenses/balances') })
 }
 
-export function usePayeeWeek(payee: string) {
+export function usePayeeWeek(personId: string) {
   return useQuery({
-    queryKey: expenseKeys.week(payee),
-    queryFn: () => api<PayeeWeek>(`/api/expenses/week?payee=${encodeURIComponent(payee)}`),
+    queryKey: expenseKeys.week(personId),
+    queryFn: () => api<PayeeWeek>(`/api/expenses/week?personId=${personId}`),
   })
 }
 
@@ -63,7 +63,7 @@ export interface RecordExpenseInput {
   categoryId: string
   description: string
   amount: string | null
-  payee: string | null
+  personId: string | null
   kind: ExpenseKind
   notes: string | null
   payment: PaymentInput | null
@@ -105,7 +105,7 @@ export function useCancelExpense(id: string) {
 export function usePayBalance() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (body: PaymentInput & { payee: string }) =>
+    mutationFn: (body: PaymentInput & { personId: string }) =>
       api<{ paid: string; owed: string }>('/api/expenses/pay-balance', { method: 'POST', body }),
     onSuccess: invalidate,
   })
@@ -134,8 +134,8 @@ export function useSetExpenseCategoryActive() {
 export function useConvertMovement() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: ({ movementId, categoryId }: { movementId: string; categoryId: string }) =>
-      api<Expense>(`/api/cash-movements/${movementId}/expense`, { method: 'POST', body: { categoryId } }),
+    mutationFn: ({ movementId, categoryId, personId }: { movementId: string; categoryId: string; personId?: string | null }) =>
+      api<Expense>(`/api/cash-movements/${movementId}/expense`, { method: 'POST', body: { categoryId, personId: personId ?? null } }),
     onSuccess: invalidate,
   })
 }

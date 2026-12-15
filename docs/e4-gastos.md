@@ -49,6 +49,18 @@ Saber cuánto cuesta operar la panadería: registrar cada gasto (renta, luz, gas
 
 Dinero: `numeric(12,2)`. Todas las tablas tienen `id uuid`, `created_at` y `created_by` donde aplica.
 
+### `people` (Personas)
+
+A quién se paga (el panadero, un ayudante…). Se capturan en **Gastos → Personas**.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| name | text | Obligatorio, hasta 80 caracteres. |
+| name_key | text | Único: el nombre sin distinguir mayúsculas, acentos ni espacios repetidos. |
+| daily_rate | numeric(12,2) | Opcional: pago diario habitual (> 0). Llena el monto de sus sueldos y el día de descanso sugerido. |
+| notes | text | Opcional, hasta 500 caracteres. |
+| is_active | bool | Se desactiva en lugar de borrarse. Solo las activas se eligen en gastos nuevos. |
+
 ### `expense_categories`
 
 | Campo | Tipo | Notas |
@@ -67,7 +79,8 @@ Dinero: `numeric(12,2)`. Todas las tablas tienen `id uuid`, `created_at` y `crea
 | category_id | uuid → expense_categories | Activa al registrar. |
 | description | text | Obligatoria ("Renta de noviembre", "Recarga de gas"). |
 | amount | numeric(12,2) | > 0. |
-| payee | text | Opcional: a quién se paga ("Panadero"). Se usa para el saldo por persona. |
+| person_id | uuid → people | A quién se paga. Opcional en general, **obligatorio en Sueldos**. El saldo por persona agrupa por este id. |
+| payee | text | Copia del nombre de la persona al registrar (historial). |
 | supplier_id | uuid → suppliers | Opcional, si es un proveedor del catálogo. |
 | payment_status | text | `pending`, `partial` o `paid`. Se calcula con la suma de sus pagos. |
 | recurring_expense_id | uuid → recurring_expenses | Si vino de una plantilla. |
@@ -98,7 +111,7 @@ Un gasto "pagado" al registrarlo es un gasto con un pago por el total el mismo d
 | frequency | text | `monthly` (cada mes) o `weekly` (cada semana). Las plantillas existentes quedan mensuales. |
 | day_of_month | int | Mensual: 1–28, desde ese día se propone en el mes. |
 | day_of_week | int | Semanal: 1 (lunes) a 7 (domingo), desde ese día se propone en la semana. |
-| payee | text | Opcional. |
+| person_id | uuid → people | Opcional; obligatorio si la categoría es Sueldos. |
 | is_active | bool | |
 
 ### `attachments` (comprobantes)
@@ -139,11 +152,13 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 - "Omitir este mes" / "Omitir esta semana" quita la propuesta de ese periodo sin registrar nada.
 
 ### 5.3.1 Sueldo del panadero (P8)
-- Cada día que trabaja se registra un gasto "Sueldos" por pagar a su nombre (con **Repetir**, un toque).
+- Cada día que trabaja se registra un gasto "Sueldos" por pagar a su nombre (con **Repetir**, un toque). En Sueldos, "A quién se paga" es obligatorio y, si la persona tiene pago diario, el monto se llena solo (editable).
 - Un **adelanto** es un pago parcial a ese día ("Salió de la caja" si se da del efectivo).
 - La semana va de lunes a domingo. El domingo, **Pagar semana** propone agregar el "Día de descanso" con un monto **proporcional sugerido** = pago diario × días trabajados en la semana ÷ 6, redondeado a centavos (con $500: 6 días → $500.00, 5 → $416.67, 4 → $333.33). Lo puedes cambiar o dejar en $0 antes de confirmar. Luego muestra **"Le debes $X"** (lo pendiente de todos sus días) y un solo pago lo cubre, repartido del día más antiguo al más nuevo, con un solo retiro de caja si sale del efectivo.
+- **Monto a pagar**: empieza con el total y se puede bajar para dar solo un **abono**. Se aplica a los días más antiguos primero y "Le debes" se queda con lo que falta. No puede ser mayor que el total.
+- El pago diario sugerido es el de la persona; si no tiene, el del último sueldo registrado.
 - Cada día conserva su costo, así la utilidad por día no se carga toda al domingo.
-- El modelo no es exclusivo del panadero: el saldo y el pago de la semana funcionan para cualquier beneficiario, por si después hay más empleados.
+- El modelo no es exclusivo del panadero: el saldo y el pago de la semana funcionan para cualquier persona con sueldos pendientes, por si después hay más empleados.
 
 ### 5.4 Comprobantes
 - Opcionales. Varios por gasto o compra. Formatos JPG, PNG, WebP y PDF, máximo 5 MB cada uno.
@@ -160,6 +175,9 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | Pagos que suman más que el monto del gasto | Error |
 | "Salió de la caja" sin caja abierta, o con forma de pago distinta de efectivo | Error |
 | Archivo de otro tipo o de más de 5 MB | Error |
+| Sueldos sin persona, o persona inexistente o desactivada | Error |
+| Persona con nombre repetido (sin distinguir mayúsculas ni espacios) | Error |
+| Abono de Pagar semana mayor que lo pendiente | Error |
 | Doble envío con la misma clave | Devuelve el gasto ya guardado |
 
 ---
@@ -180,14 +198,15 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | Método y ruta | Qué hace |
 |---|---|
 | `GET /api/expense-categories` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Categorías |
-| `GET /api/expenses?from=&to=&categoryId=&status=&paymentStatus=` | Lista |
+| `GET /api/people?active=` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Personas |
+| `GET /api/expenses?from=&to=&categoryId=&personId=&status=&paymentStatus=` | Lista |
 | `POST /api/expenses` | Registra (idempotente); `fromCashRegister` crea el retiro |
-| `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, beneficiario y notas |
+| `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, persona y notas |
 | `POST /api/expenses/{id}/payments` | Registra un pago total o parcial; `fromCashRegister` crea el retiro |
-| `GET /api/expenses/balances` | Saldo pendiente por beneficiario ("Le debes $X") |
-| `GET /api/expenses/week?payee=&date=` | Semana de un beneficiario: días trabajados, pago diario y día de descanso sugerido |
+| `GET /api/expenses/balances` | Sueldos pendientes por persona ("Le debes $X") |
+| `GET /api/expenses/week?personId=&date=` | Semana de una persona: días trabajados, pago diario y día de descanso sugerido |
 | `POST /api/cash-movements/{id}/expense` | Convierte en gasto un retiro de caja |
-| `POST /api/expenses/pay-balance` | Paga lo pendiente de un beneficiario, del más antiguo al más nuevo (Pagar semana) |
+| `POST /api/expenses/pay-balance` | Paga los sueldos pendientes de una persona (`personId`), del más antiguo al más nuevo; `amount` opcional para un abono (Pagar semana) |
 | `POST /api/expenses/{id}/cancel` | Cancela con motivo |
 | `GET /api/recurring-expenses` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Plantillas |
 | `GET /api/recurring-expenses/due?month=` | Pendientes del mes |
@@ -210,6 +229,9 @@ Menú **Gastos** (solo administrador), con pestañas:
 
 **8.2 Nuevo gasto**
 - Categoría (botones grandes con las más usadas), monto, descripción y fecha (hoy por omisión).
+- "A quién se paga": lista de personas activas con **+ Nueva persona** para agregar una sin salir. Obligatorio en Sueldos.
+
+**Personas**: nombre, pago diario y notas opcionales; editar y activar/desactivar.
 - Pagado / Por pagar; forma de pago; casilla "Salió de la caja" si aplica.
 - "Tomar foto" o "Subir archivo" para el comprobante.
 
@@ -246,7 +268,9 @@ Menú **Gastos** (solo administrador), con pestañas:
 
 **Reglas**
 - Gasto pagado sin forma o fecha de pago → rechazado; por pagar → pago parcial (queda en parte) → pago final (queda pagado); pagos que exceden el monto → rechazado.
-- Pagar semana reparte el pago del día más antiguo al más nuevo y hace un solo retiro de caja.
+- Pagar semana reparte el pago del día más antiguo al más nuevo y hace un solo retiro de caja; un abono deja pendiente lo que falta.
+- Sueldos sin persona → rechazado; el pago diario de la persona llena la semana; nombres de persona únicos.
+- La migración convierte los textos de "A quién se paga" en personas (normalizando espacios y mayúsculas) y liga los gastos y plantillas.
 - "Salió de la caja" crea el retiro en la caja abierta y el corte lo descuenta; sin caja abierta → rechazado.
 - Cancelar un gasto con retiro: con la caja abierta crea el ingreso que lo compensa; con la caja cerrada el corte no cambia.
 - Una plantilla propone un gasto por mes; confirmar dos veces no duplica; omitir lo quita del mes.

@@ -10,6 +10,8 @@ import { ExpensesTabs } from './ExpensesTabs'
 import { useExpense, useExpenseCategories, useRecordExpense } from './expensesApi'
 import { useRecurringExpenses, type RecurringExpense } from './recurringApi'
 import { PaymentFields, type PaymentDraft } from './PaymentFields'
+import { PersonPicker } from './PersonPicker'
+import type { Person } from './peopleApi'
 import type { Expense } from './types'
 
 // "Repetir" opens this page with ?repetir=<id>: same category, description, payee and amount, dated today.
@@ -40,13 +42,32 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
   const [categoryId, setCategoryId] = useState(source?.categoryId ?? template?.categoryId ?? '')
   const [amount, setAmount] = useState(source ? Number(source.amount).toFixed(2) : template ? Number(template.suggestedAmount).toFixed(2) : '')
   const [description, setDescription] = useState(source?.description ?? template?.description ?? '')
-  const [payee, setPayee] = useState(source?.payee ?? template?.payee ?? '')
+  const [personId, setPersonId] = useState(source?.personId ?? template?.personId ?? '')
+  const [personRate, setPersonRate] = useState<string | null>(null)
   const [incurredOn, setIncurredOn] = useState(template && date ? date : businessToday())
   const [paid, setPaid] = useState(source ? source.paymentStatus === 'paid' : true)
   const [payment, setPayment] = useState<PaymentDraft>({ method: 'cash', fromCashRegister: false })
   const [notes, setNotes] = useState('')
 
   const active = (categories.data ?? []).filter((c) => c.isActive)
+  const isWages = (id: string) => categories.data?.find((c) => c.id === id)?.isWages ?? false
+  const wages = isWages(categoryId)
+
+  // A wage for someone with a usual daily pay starts at that pay; it stays editable.
+  function fillWage(catId: string, rate: string | null) {
+    if (rate && isWages(catId)) setAmount(Number(rate).toFixed(2))
+  }
+
+  function choosePerson(person: Person | null) {
+    setPersonId(person?.id ?? '')
+    setPersonRate(person?.dailyRate ?? null)
+    fillWage(categoryId, person?.dailyRate ?? null)
+  }
+
+  function chooseCategory(id: string) {
+    setCategoryId(id)
+    fillWage(id, personRate)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -57,7 +78,7 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
       categoryId,
       description,
       amount: decimalInput(amount),
-      payee: payee.trim() || null,
+      personId: personId || null,
       kind: 'regular',
       notes: notes.trim() || null,
       recurringExpenseId: template?.id ?? null,
@@ -82,7 +103,7 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
           <legend className="mb-1.5 text-sm font-medium text-coffee-800">Categoría</legend>
           <div className="flex flex-wrap gap-2">
             {active.map((c) => (
-              <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}
+              <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => chooseCategory(c.id)}
                 className={`rounded-full px-4 py-2 text-sm font-medium ${categoryId === c.id ? 'bg-coffee-800 text-cream-50' : 'bg-cream-100 text-coffee-700'}`}>
                 {c.name}
               </button>
@@ -91,12 +112,12 @@ function ExpenseForm({ source, template, date }: { source?: Expense; template?: 
           {fieldError(record.error, 'categoryId') && <p className="mt-1 text-sm text-red-800">{fieldError(record.error, 'categoryId')}</p>}
         </fieldset>
 
+        <PersonPicker id="expense-person" value={personId} onChange={choosePerson} required={wages}
+          error={fieldError(record.error, 'personId')} />
         <NumberField id="expense-amount" label="Monto" required value={amount}
           onChange={(e) => setAmount(e.target.value)} error={fieldError(record.error, 'amount')} />
         <TextField id="expense-description" label="Descripción" autoComplete="off" required value={description} maxLength={200}
           onChange={(e) => setDescription(e.target.value)} error={fieldError(record.error, 'description')} />
-        <TextField id="expense-payee" label="A quién se paga (opcional)" autoComplete="off" value={payee} maxLength={80}
-          onChange={(e) => setPayee(e.target.value)} error={fieldError(record.error, 'payee')} />
         <TextField id="expense-date" label="Fecha del gasto" type="date" required value={incurredOn} max={businessToday()}
           onChange={(e) => setIncurredOn(e.target.value)} error={fieldError(record.error, 'incurredOn')} />
 

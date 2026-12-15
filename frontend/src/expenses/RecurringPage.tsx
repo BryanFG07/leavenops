@@ -5,6 +5,7 @@ import { decimalInput, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
 import { useExpenseCategories } from './expensesApi'
+import { PersonPicker } from './PersonPicker'
 import {
   scheduleLabel, useRecurringExpenses, useSaveRecurring, useSetRecurringActive, weekdayNames,
   type RecurringExpense, type RecurringFrequency,
@@ -56,7 +57,8 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
   const [frequency, setFrequency] = useState<RecurringFrequency>(template?.frequency ?? 'monthly')
   const [day, setDay] = useState(template?.dayOfMonth ? String(template.dayOfMonth) : '')
   const [weekday, setWeekday] = useState(template?.dayOfWeek ? String(template.dayOfWeek) : '1')
-  const [payee, setPayee] = useState(template?.payee ?? '')
+  const [personId, setPersonId] = useState(template?.personId ?? '')
+  const wages = categories.data?.find((c) => c.id === categoryId)?.isWages ?? false
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -64,7 +66,7 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
       id: template?.id, categoryId, description, suggestedAmount: decimalInput(amount), frequency,
       dayOfMonth: frequency === 'monthly' && day.trim() !== '' ? Number(day) : null,
       dayOfWeek: frequency === 'weekly' ? Number(weekday) : null,
-      payee: payee.trim() || null,
+      personId: personId || null,
     }, { onSuccess: onDone })
   }
 
@@ -96,8 +98,8 @@ function RecurringForm({ template, onDone }: { template?: RecurringExpense; onDo
           {weekdayNames.map((name, i) => <option key={name} value={String(i + 1)}>{name[0].toUpperCase() + name.slice(1)}</option>)}
         </SelectField>
       )}
-      <TextField id="recurring-payee" label="A quién se paga (opcional)" autoComplete="off" value={payee} maxLength={80}
-        onChange={(e) => setPayee(e.target.value)} />
+      <PersonPicker id="recurring-person" value={personId} required={wages} onChange={(p) => setPersonId(p?.id ?? '')}
+        error={fieldError(save.error, 'personId')} />
       {generalError(save.error) && <p role="alert" className="text-sm text-red-800">{generalError(save.error)}</p>}
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>{template ? 'Guardar' : 'Agregar'}</Button>

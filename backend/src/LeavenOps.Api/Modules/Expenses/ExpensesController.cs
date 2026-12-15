@@ -44,11 +44,11 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
 
         var description = CleanDescription(request.Description);
         var amount = ValidateAmount(request.Amount);
-        var payee = CleanPayee(request.Payee);
         var notes = CleanNotes(request.Notes);
         var kind = request.Kind ?? ExpenseKind.Regular;
         if (!ExpenseKind.IsValid(kind)) ModelState.AddModelError("kind", "invalid_type");
-        if (kind == ExpenseKind.RestDay && payee is null) ModelState.AddModelError("payee", "required");
+        // Wages (and rest days) always name the person paid.
+        var person = await FindPersonAsync(request.PersonId, required: kind == ExpenseKind.RestDay || category?.IsWages == true);
         if (request.SupplierId is not null && !await db.Suppliers.AnyAsync(s => s.Id == request.SupplierId))
         {
             ModelState.AddModelError("supplierId", "not_found");
@@ -70,8 +70,8 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
             CategoryId = category!.Id,
             Description = description,
             Amount = amount!.Value,
-            Payee = payee,
-            PayeeKey = payee is null ? null : NameKey.From(payee),
+            PersonId = person?.Id,
+            Payee = person?.Name,
             SupplierId = request.SupplierId,
             Kind = kind,
             Notes = notes,
@@ -126,11 +126,11 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         return Created($"/api/expenses/{expense.Id}", ExpenseResponse.From((await LoadAsync(expense.Id))!));
     }
 
-    // GET /api/expenses?from=&to=&categoryId=&status=&paymentStatus=&payee=
+    // GET /api/expenses?from=&to=&categoryId=&status=&paymentStatus=&personId=
     // Defaults to the current month.
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ExpenseSummaryResponse>>> Index(
-        DateOnly? from, DateOnly? to, Guid? categoryId, string? status, string? paymentStatus, string? payee)
+        DateOnly? from, DateOnly? to, Guid? categoryId, string? status, string? paymentStatus, Guid? personId)
     {
         var today = clock.Today;
         var start = from ?? new DateOnly(today.Year, today.Month, 1);
@@ -143,21 +143,17 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         if (categoryId is not null) query = query.Where(e => e.CategoryId == categoryId);
         if (status is not null) query = query.Where(e => e.Status == status);
         if (paymentStatus is not null) query = query.Where(e => e.PaymentStatus == paymentStatus);
-        if (!string.IsNullOrWhiteSpace(payee))
-        {
-            var key = NameKey.From(payee);
-            query = query.Where(e => e.PayeeKey == key);
-        }
+        if (personId is not null) query = query.Where(e => e.PersonId == personId);
 
         var rows = await query.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number)
             .Select(e => new
             {
                 e.Id, e.Number, e.IncurredOn, CategoryName = e.Category.Name, CategoryType = e.Category.Type, e.Description,
-                e.Payee, e.Amount, e.PaidAmount, e.PaymentStatus, e.Kind, e.Status,
+                e.PersonId, e.Payee, e.Amount, e.PaidAmount, e.PaymentStatus, e.Kind, e.Status,
             })
             .ToListAsync();
         return rows.Select(e => new ExpenseSummaryResponse(e.Id, Expense.FormatFolio(e.Number), e.IncurredOn, e.CategoryName,
-            e.CategoryType, e.Description, e.Payee, e.Amount, e.Amount - e.PaidAmount, e.PaymentStatus, e.Kind, e.Status)).ToList();
+            e.CategoryType, e.Description, e.PersonId, e.Payee, e.Amount, e.Amount - e.PaidAmount, e.PaymentStatus, e.Kind, e.Status)).ToList();
     }
 
     // GET /api/expenses/{id}
@@ -177,12 +173,14 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         if (expense is null) return NotFound();
 
         if (request.Description is not null) expense.Description = CleanDescription(request.Description);
-        if (request.Payee is not null)
+        if (request.PersonId is not null && request.PersonId != expense.PersonId)
         {
-            var payee = CleanPayee(request.Payee);
-            if (payee is null && expense.Kind == ExpenseKind.RestDay) ModelState.AddModelError("payee", "required");
-            expense.Payee = payee;
-            expense.PayeeKey = payee is null ? null : NameKey.From(payee);
+            var person = await FindPersonAsync(request.PersonId, required: true);
+            if (person is not null)
+            {
+                expense.PersonId = person.Id;
+                expense.Payee = person.Name;
+            }
         }
         if (request.Notes is not null) expense.Notes = CleanNotes(request.Notes);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
@@ -249,11 +247,12 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
     public async Task<IEnumerable<PayeeBalanceResponse>> Balances()
     {
         var rows = await Owed().AsNoTracking()
-            .Select(e => new { e.PayeeKey, e.Payee, e.Amount, e.PaidAmount, e.IncurredOn, e.Number })
+            .Select(e => new { PersonId = e.PersonId!.Value, Name = e.Person!.Name, e.Amount, e.PaidAmount, e.IncurredOn })
             .ToListAsync();
-        return rows.GroupBy(r => r.PayeeKey!)
+        return rows.GroupBy(r => r.PersonId)
             .Select(g => new PayeeBalanceResponse(
-                g.OrderByDescending(r => r.Number).First().Payee!,
+                g.Key,
+                g.First().Name,
                 g.Sum(r => r.Amount - r.PaidAmount),
                 g.Count(),
                 g.Min(r => r.IncurredOn)))
@@ -261,39 +260,38 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
             .ToList();
     }
 
-    // GET /api/expenses/week?payee=&date=
-    // The payee's week (Monday to Sunday) and the suggested rest day: daily pay × days worked ÷ 6.
+    // GET /api/expenses/week?personId=&date=
+    // A person's week of wages (Monday to Sunday) and the suggested rest day: daily pay × days
+    // worked ÷ 6. The daily pay is the person's usual one, or else their latest wage that week.
     [HttpGet("week")]
-    public async Task<ActionResult<PayeeWeekResponse>> Week(string? payee, DateOnly? date)
+    public async Task<ActionResult<PayeeWeekResponse>> Week(Guid? personId, DateOnly? date)
     {
-        var clean = CleanPayee(payee);
-        if (clean is null) ModelState.AddModelError("payee", "required");
+        var person = await FindPersonAsync(personId, required: true, mustBeActive: false);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
-
-        var key = NameKey.From(clean);
+        var key = person!.Id;
         // Without a date, the week being paid is the one of the latest pending work day, so paying on
         // Monday still shows last week.
-        var latestPending = await Owed().Where(e => e.PayeeKey == key && e.Kind == ExpenseKind.Regular)
+        var latestPending = await Owed().Where(e => e.PersonId == key && e.Kind == ExpenseKind.Regular)
             .MaxAsync(e => (DateOnly?)e.IncurredOn);
         var day = date ?? latestPending ?? clock.Today;
         var start = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
         var end = start.AddDays(6);
 
         var week = await db.Expenses.AsNoTracking()
-            .Where(e => e.PayeeKey == key && e.CategoryId == ExpenseCategory.WagesId && e.Status == ExpenseStatus.Confirmed
+            .Where(e => e.PersonId == key && e.CategoryId == ExpenseCategory.WagesId && e.Status == ExpenseStatus.Confirmed
                 && e.IncurredOn >= start && e.IncurredOn <= end)
             .Select(e => new { e.Kind, e.IncurredOn, e.Amount, e.Number })
             .ToListAsync();
         var worked = week.Where(e => e.Kind == ExpenseKind.Regular).ToList();
         var daysWorked = worked.Select(e => e.IncurredOn).Distinct().Count();
-        decimal? dailyRate = worked.Count == 0 ? null : worked.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number).First().Amount;
-        decimal? suggested = dailyRate is null
+        decimal? dailyRate = person.DailyRate
+            ?? (worked.Count == 0 ? null : worked.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number).First().Amount);
+        decimal? suggested = dailyRate is null || daysWorked == 0
             ? null
             : Math.Round(dailyRate.Value * daysWorked / WorkDaysPerWeek, 2, MidpointRounding.AwayFromZero);
-        var owed = await Owed().Where(e => e.PayeeKey == key).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
-        var name = await db.Expenses.Where(e => e.PayeeKey == key).OrderByDescending(e => e.Number).Select(e => e.Payee).FirstOrDefaultAsync();
+        var owed = await Owed().Where(e => e.PersonId == key).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
 
-        return new PayeeWeekResponse(name ?? clean!, start, end, daysWorked, dailyRate, suggested,
+        return new PayeeWeekResponse(person.Id, person.Name, start, end, daysWorked, dailyRate, suggested,
             week.Any(e => e.Kind == ExpenseKind.RestDay), owed);
     }
 
@@ -302,15 +300,15 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
     [HttpPost("pay-balance")]
     public async Task<ActionResult<PayBalanceResponse>> PayBalance(PayBalanceRequest request)
     {
-        var payee = CleanPayee(request.Payee);
-        if (payee is null) ModelState.AddModelError("payee", "required");
+        var person = await FindPersonAsync(request.PersonId, required: true, mustBeActive: false);
         if (request.IdempotencyKey is null || request.IdempotencyKey == Guid.Empty) ModelState.AddModelError("idempotencyKey", "required");
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var key = NameKey.From(payee);
+        var key = person!.Id;
+        var payee = person.Name;
         if (await db.ExpensePayments.AnyAsync(p => p.PaymentGroupId == request.IdempotencyKey))
         {
-            return await BalanceResultAsync(key, payee!, request.IdempotencyKey!.Value);
+            return await BalanceResultAsync(key, payee, request.IdempotencyKey!.Value);
         }
 
         var today = clock.Today;
@@ -318,7 +316,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         var pending = await db.Expenses
             .FromSql($"""
                 SELECT * FROM expenses
-                WHERE payee_key = {key} AND category_id = {ExpenseCategory.WagesId} AND status = 'confirmed' AND paid_amount < amount
+                WHERE person_id = {key} AND category_id = {ExpenseCategory.WagesId} AND status = 'confirmed' AND paid_amount < amount
                 ORDER BY incurred_on, number
                 FOR UPDATE
                 """)
@@ -327,7 +325,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         {
             await transaction.RollbackAsync();
             db.ChangeTracker.Clear();
-            return await BalanceResultAsync(key, payee!, request.IdempotencyKey!.Value);
+            return await BalanceResultAsync(key, payee, request.IdempotencyKey!.Value);
         }
         var owed = pending.Sum(e => e.Balance);
         if (owed == 0) return Conflict(new { error = "nothing_owed" });
@@ -359,7 +357,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         await transaction.CommitAsync();
 
         db.ChangeTracker.Clear();
-        return await BalanceResultAsync(key, payee!, request.IdempotencyKey!.Value);
+        return await BalanceResultAsync(key, payee, request.IdempotencyKey!.Value);
     }
 
     // POST /api/expenses/{id}/cancel
@@ -426,7 +424,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         if (category is null) ModelState.AddModelError("categoryId", request.CategoryId is null ? "required" : "not_found");
         else if (!category.IsActive) ModelState.AddModelError("categoryId", "inactive");
         var description = CleanDescription(string.IsNullOrWhiteSpace(request.Description) ? movement.Reason : request.Description);
-        var payee = CleanPayee(request.Payee);
+        var person = await FindPersonAsync(request.PersonId, required: category?.IsWages == true);
         var notes = CleanNotes(request.Notes);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
@@ -437,8 +435,8 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
             CategoryId = category!.Id,
             Description = description,
             Amount = movement.Amount,
-            Payee = payee,
-            PayeeKey = payee is null ? null : NameKey.From(payee),
+            PersonId = person?.Id,
+            Payee = person?.Name,
             Notes = notes,
             SourceCashMovementId = id,
             IdempotencyKey = Guid.CreateVersion7(),
@@ -466,18 +464,18 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
     // Unpaid wages with a payee: what "Le debes $X" and "Pagar semana" work on. Other pending
     // expenses are paid one by one with POST /api/expenses/{id}/payments.
     private IQueryable<Expense> Owed() =>
-        db.Expenses.Where(e => e.PayeeKey != null && e.CategoryId == ExpenseCategory.WagesId
+        db.Expenses.Where(e => e.PersonId != null && e.CategoryId == ExpenseCategory.WagesId
             && e.Status == ExpenseStatus.Confirmed && e.PaidAmount < e.Amount);
 
-    private async Task<PayBalanceResponse> BalanceResultAsync(string key, string payee, Guid groupId)
+    private async Task<PayBalanceResponse> BalanceResultAsync(Guid personId, string payee, Guid groupId)
     {
         var paid = await db.ExpensePayments.Where(p => p.PaymentGroupId == groupId).SumAsync(p => p.Amount);
-        var owed = await Owed().Where(e => e.PayeeKey == key).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
+        var owed = await Owed().Where(e => e.PersonId == personId).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
         var ids = await db.ExpensePayments.Where(p => p.PaymentGroupId == groupId).Select(p => p.ExpenseId).ToListAsync();
         var expenses = await db.Expenses.AsNoTracking().Where(e => ids.Contains(e.Id)).Include(e => e.Category)
             .OrderBy(e => e.IncurredOn).ThenBy(e => e.Number).ToListAsync();
-        return new PayBalanceResponse(payee, paid, owed, expenses.Select(e => new ExpenseSummaryResponse(e.Id, e.Folio, e.IncurredOn,
-            e.Category.Name, e.Category.Type, e.Description, e.Payee, e.Amount, e.Balance, e.PaymentStatus, e.Kind, e.Status)).ToList());
+        return new PayBalanceResponse(personId, payee, paid, owed, expenses.Select(e => new ExpenseSummaryResponse(e.Id, e.Folio, e.IncurredOn,
+            e.Category.Name, e.Category.Type, e.Description, e.PersonId, e.Payee, e.Amount, e.Balance, e.PaymentStatus, e.Kind, e.Status)).ToList());
     }
 
     private IQueryable<Expense> Full() => db.Expenses.AsNoTracking()
@@ -495,11 +493,18 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         return clean;
     }
 
-    private string? CleanPayee(string? value)
+    // The person paid, from Gastos → Personas. New expenses only take active people.
+    private async Task<Person?> FindPersonAsync(Guid? personId, bool required, bool mustBeActive = true)
     {
-        var clean = NameKey.Clean(value);
-        if (clean.Length > Expense.PayeeMaxLength) ModelState.AddModelError("payee", "too_long");
-        return clean.Length == 0 ? null : clean;
+        if (personId is null)
+        {
+            if (required) ModelState.AddModelError("personId", "required");
+            return null;
+        }
+        var person = await db.People.SingleOrDefaultAsync(p => p.Id == personId);
+        if (person is null) ModelState.AddModelError("personId", "not_found");
+        else if (mustBeActive && !person.IsActive) ModelState.AddModelError("personId", "inactive");
+        return person;
     }
 
     private string? CleanNotes(string? value)

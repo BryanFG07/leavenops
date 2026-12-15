@@ -19,6 +19,7 @@ export interface RecurringExpense {
   frequency: RecurringFrequency
   dayOfMonth: number | null
   dayOfWeek: number | null
+  personId: string | null
   payee: string | null
   isActive: boolean
 }
@@ -58,7 +59,7 @@ export function useSaveRecurring() {
   return useMutation({
     mutationFn: ({ id, ...body }: {
       id?: string; categoryId: string; description: string; suggestedAmount: string | null
-      frequency: RecurringFrequency; dayOfMonth: number | null; dayOfWeek: number | null; payee: string | null
+      frequency: RecurringFrequency; dayOfMonth: number | null; dayOfWeek: number | null; personId: string | null
     }) =>
       id
         ? api<RecurringExpense>(`/api/recurring-expenses/${id}`, { method: 'PUT', body })

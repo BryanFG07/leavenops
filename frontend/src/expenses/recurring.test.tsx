@@ -8,7 +8,7 @@ afterEach(cleanup)
 
 const rent = {
   id: 'rec-1', categoryId: 'cat-rent', categoryName: 'Renta', description: 'Renta del local', suggestedAmount: '4000',
-  frequency: 'monthly', dayOfMonth: 1, dayOfWeek: null, payee: 'Arrendador', isActive: true,
+  frequency: 'monthly', dayOfMonth: 1, dayOfWeek: null, personId: 'per-1', payee: 'Arrendador', isActive: true,
 }
 const base = {
   'GET /api/auth/me': () => ({ status: 200, body: adminUser }),
@@ -17,6 +17,7 @@ const base = {
   'GET /api/expenses/balances': () => ({ status: 200, body: [] }),
   'GET /api/recurring-expenses/due': () => ({ status: 200, body: [{ template: rent, period: '2026-12', suggestedDate: '2026-12-01' }] }),
   'GET /api/recurring-expenses': () => ({ status: 200, body: [rent] }),
+  'GET /api/people': () => ({ status: 200, body: [{ id: 'per-1', name: 'Arrendador', dailyRate: null, notes: null, isActive: true }] }),
   'GET /api/cash-sessions/current': () => ({ status: 204 }),
 }
 
@@ -34,7 +35,7 @@ describe('recurring expenses', () => {
     const body = JSON.parse(calls.find((c) => c.key === 'POST /api/expenses')!.init.body as string)
     expect(body).toMatchObject({
       recurringExpenseId: 'rec-1', categoryId: 'cat-rent', description: 'Renta del local', amount: '4000.00',
-      payee: 'Arrendador', incurredOn: '2026-12-01',
+      personId: 'per-1', incurredOn: '2026-12-01',
     })
   })
 
@@ -59,7 +60,7 @@ describe('recurring expenses', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agregar' }))
 
     expect(JSON.parse(calls.find((c) => c.key === 'POST /api/recurring-expenses')!.init.body as string)).toEqual({
-      categoryId: 'cat-rent', description: 'Internet', suggestedAmount: '499', frequency: 'monthly', dayOfMonth: 10, dayOfWeek: null, payee: null,
+      categoryId: 'cat-rent', description: 'Internet', suggestedAmount: '499', frequency: 'monthly', dayOfMonth: 10, dayOfWeek: null, personId: null,
     })
   })
 

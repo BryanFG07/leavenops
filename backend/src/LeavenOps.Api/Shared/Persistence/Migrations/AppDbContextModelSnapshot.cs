@@ -508,11 +508,6 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("payee");
 
-                    b.Property<string>("PayeeKey")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
-                        .HasColumnName("payee_key");
-
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -523,6 +518,10 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
                         .HasColumnName("period");
+
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
 
                     b.Property<Guid?>("RecurringExpenseId")
                         .HasColumnType("uuid")
@@ -565,8 +564,8 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_expenses_number");
 
-                    b.HasIndex("PayeeKey")
-                        .HasDatabaseName("ix_expenses_payee_key");
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_expenses_person_id");
 
                     b.HasIndex("SourceCashMovementId")
                         .IsUnique()
@@ -823,6 +822,59 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.Person", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal?>("DailyRate")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("daily_rate");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name_key");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_people");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_people_name_key");
+
+                    b.ToTable("people", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_people_daily_rate", "daily_rate IS NULL OR daily_rate > 0");
+                        });
+                });
+
             modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.RecurringExpense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -863,10 +915,9 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
-                    b.Property<string>("Payee")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
-                        .HasColumnName("payee");
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
 
                     b.Property<decimal>("SuggestedAmount")
                         .HasPrecision(12, 2)
@@ -882,6 +933,9 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
 
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_recurring_expenses_category_id");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_recurring_expenses_person_id");
 
                     b.ToTable("recurring_expenses", null, t =>
                         {
@@ -1930,6 +1984,12 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_expenses_users_created_by_id");
 
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_expenses_people_person_id");
+
                     b.HasOne("LeavenOps.Api.Modules.Expenses.RecurringExpense", null)
                         .WithMany()
                         .HasForeignKey("RecurringExpenseId")
@@ -1953,6 +2013,8 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("Person");
 
                     b.Navigation("Supplier");
                 });
@@ -1991,7 +2053,15 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_recurring_expenses_expense_categories_category_id");
 
+                    b.HasOne("LeavenOps.Api.Modules.Expenses.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recurring_expenses_people_person_id");
+
                     b.Navigation("Category");
+
+                    b.Navigation("Person");
                 });
 
             modelBuilder.Entity("LeavenOps.Api.Modules.Expenses.RecurringExpenseSkip", b =>

@@ -10,6 +10,7 @@ import { ExpenseReportsPage } from './expenses/ExpenseReportsPage'
 import { ExpensesPage } from './expenses/ExpensesPage'
 import { RecurringPage } from './expenses/RecurringPage'
 import { NewExpensePage } from './expenses/NewExpensePage'
+import { PeoplePage } from './expenses/PeoplePage'
 import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
 import { StockPage } from './inventory/StockPage'
@@ -78,6 +79,7 @@ export const routes = [
           { path: 'nuevo', element: <NewExpensePage /> },
           { path: 'categorias', element: <ExpenseCategoriesPage /> },
           { path: 'recurrentes', element: <RecurringPage /> },
+          { path: 'personas', element: <PeoplePage /> },
           { path: 'consultas', element: <ExpenseReportsPage /> },
           { path: ':id', element: <ExpenseDetailPage /> },
         ],

@@ -24,7 +24,7 @@ public class RecurringExpensesTests(ApiFactory factory)
     private static async Task<RecurringExpenseResponse> TemplateAsync(HttpClient admin, Guid categoryId, int day = 1)
     {
         var response = await admin.PostAsJsonAsync("/api/recurring-expenses",
-            new RecurringExpenseRequest(categoryId, Unique("Renta del local"), 4000m, day, "Arrendador"));
+            new RecurringExpenseRequest(categoryId, Unique("Renta del local"), 4000m, day, null));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<RecurringExpenseResponse>())!;
     }
@@ -40,7 +40,7 @@ public class RecurringExpensesTests(ApiFactory factory)
 
         var due = (await DueAsync(admin, PreviousMonth)).Single(d => d.Template.Id == template.Id);
         var request = new RecordExpenseRequest(Guid.NewGuid(), due.SuggestedDate, categoryId, template.Description, 4100m,
-            template.Payee, null, null, null, null, template.Id);
+            template.PersonId, null, null, null, null, template.Id);
         var confirmed = await admin.PostAsJsonAsync("/api/expenses", request);
         var twice = await admin.PostAsJsonAsync("/api/expenses", request with { IdempotencyKey = Guid.NewGuid() });
         var after = await DueAsync(admin, PreviousMonth);
@@ -129,6 +129,11 @@ public class RecurringExpensesTests(ApiFactory factory)
         Assert.Equal(["required"], errors["description"]);
         Assert.Equal(["must_be_positive"], errors["suggestedAmount"]);
         Assert.Equal(["invalid_day"], errors["dayOfMonth"]);
+
+        var wages = await admin.PostAsJsonAsync("/api/recurring-expenses",
+            new RecurringExpenseRequest(ExpenseCategory.WagesId, "Sueldo", 500m, 1, null));
+        var wageErrors = (await wages.Content.ReadFromJsonAsync<ValidationBody>())!.Errors;
+        Assert.Equal(["required"], wageErrors["personId"]);
     }
 
     [Fact]

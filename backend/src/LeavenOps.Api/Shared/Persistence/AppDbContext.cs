@@ -35,6 +35,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
     public DbSet<RecurringExpenseSkip> RecurringExpenseSkips => Set<RecurringExpenseSkip>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<Person> People => Set<Person>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

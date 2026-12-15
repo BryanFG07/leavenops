@@ -18,7 +18,8 @@ public class RecurringExpense : IHasTimestamps
     // Monthly: day of the month (1-28). Weekly: ISO day of the week (1 = Monday ... 7 = Sunday).
     public int? DayOfMonth { get; set; }
     public int? DayOfWeek { get; set; }
-    public string? Payee { get; set; }
+    public Guid? PersonId { get; set; }
+    public Person? Person { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -64,7 +65,7 @@ public class RecurringExpenseConfiguration : IEntityTypeConfiguration<RecurringE
         });
         builder.Property(r => r.Id).ValueGeneratedNever();
         builder.Property(r => r.Description).HasMaxLength(Expense.DescriptionMaxLength);
-        builder.Property(r => r.Payee).HasMaxLength(Expense.PayeeMaxLength);
+        builder.HasOne(r => r.Person).WithMany().HasForeignKey(r => r.PersonId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(r => r.SuggestedAmount).HasPrecision(12, 2);
         builder.Property(r => r.Frequency).HasMaxLength(10).HasDefaultValue(RecurringFrequency.Monthly);
         builder.HasOne(r => r.Category).WithMany().HasForeignKey(r => r.CategoryId).OnDelete(DeleteBehavior.Restrict);

@@ -54,9 +54,11 @@ public class Expense
     public required string Description { get; set; }
     public decimal Amount { get; init; }
 
-    // Who is paid. PayeeKey groups balances ("you owe the baker $X") regardless of case or accents.
+    // Who is paid (Gastos → Personas). Payee keeps the name the expense was paid under, like a sale
+    // keeps the product name. Wages are grouped by PersonId ("Le debes $X").
+    public Guid? PersonId { get; set; }
+    public Person? Person { get; set; }
     public string? Payee { get; set; }
-    public string? PayeeKey { get; set; }
     public Guid? SupplierId { get; init; }
     public Supplier? Supplier { get; init; }
 
@@ -200,7 +202,7 @@ public class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.HasIndex(e => e.Number).IsUnique();
         builder.HasIndex(e => e.IdempotencyKey).IsUnique();
         builder.HasIndex(e => e.IncurredOn);
-        builder.HasIndex(e => e.PayeeKey);
+        builder.HasIndex(e => e.PersonId);
         // A withdrawal becomes at most one confirmed expense.
         builder.HasIndex(e => e.SourceCashMovementId).IsUnique()
             .HasFilter("source_cash_movement_id IS NOT NULL AND status = 'confirmed'")
@@ -211,7 +213,6 @@ public class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
             .HasDatabaseName("ix_expenses_recurring_period");
         builder.Property(e => e.Description).HasMaxLength(Expense.DescriptionMaxLength);
         builder.Property(e => e.Payee).HasMaxLength(Expense.PayeeMaxLength);
-        builder.Property(e => e.PayeeKey).HasMaxLength(Expense.PayeeMaxLength);
         builder.Property(e => e.Amount).HasPrecision(12, 2);
         builder.Property(e => e.PaidAmount).HasPrecision(12, 2);
         builder.Property(e => e.PaymentStatus).HasMaxLength(20);
@@ -224,6 +225,7 @@ public class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.Ignore(e => e.Balance);
         builder.HasOne(e => e.Category).WithMany().HasForeignKey(e => e.CategoryId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(e => e.Supplier).WithMany().HasForeignKey(e => e.SupplierId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(e => e.Person).WithMany().HasForeignKey(e => e.PersonId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CashMovement>().WithMany().HasForeignKey(e => e.SourceCashMovementId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<RecurringExpense>().WithMany().HasForeignKey(e => e.RecurringExpenseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(e => e.CreatedBy).WithMany().HasForeignKey(e => e.CreatedById).OnDelete(DeleteBehavior.Restrict);

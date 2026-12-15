@@ -17,21 +17,22 @@ public record RecordExpenseRequest(
     Guid? CategoryId,
     string? Description,
     decimal? Amount,
-    string? Payee,
+    Guid? PersonId,
     Guid? SupplierId,
     string? Kind,
     string? Notes,
     ExpensePaymentRequest? Payment,
     Guid? RecurringExpenseId);
 
-public record UpdateExpenseRequest(string? Description, string? Payee, string? Notes);
+// PersonId changes who is paid (null keeps it).
+public record UpdateExpenseRequest(string? Description, Guid? PersonId, string? Notes);
 
 public record CancelExpenseRequest(string? Reason);
 
 // Pays what is owed to a payee, oldest expense first ("Pagar semana").
-public record PayBalanceRequest(Guid? IdempotencyKey, string? Payee, decimal? Amount, DateOnly? PaidOn, string? Method, bool? FromCashRegister);
+public record PayBalanceRequest(Guid? IdempotencyKey, Guid? PersonId, decimal? Amount, DateOnly? PaidOn, string? Method, bool? FromCashRegister);
 
-public record ConvertCashMovementRequest(Guid? CategoryId, string? Description, string? Payee, string? Notes);
+public record ConvertCashMovementRequest(Guid? CategoryId, string? Description, Guid? PersonId, string? Notes);
 
 public record ExpensePaymentResponse(Guid Id, DateOnly PaidOn, decimal Amount, string Method, bool FromCashRegister, string CreatedByName, DateTime CreatedAt);
 
@@ -48,6 +49,7 @@ public record ExpenseResponse(
     decimal PaidAmount,
     decimal Balance,
     string PaymentStatus,
+    Guid? PersonId,
     string? Payee,
     Guid? SupplierId,
     string? SupplierName,
@@ -67,7 +69,7 @@ public record ExpenseResponse(
     // Expects Category, Supplier, CreatedBy, CancelledBy and Payments (with CreatedBy) to be loaded.
     public static ExpenseResponse From(Expense e) => new(
         e.Id, e.Number, e.Folio, e.IncurredOn, e.CategoryId, e.Category.Name, e.Category.Type, e.Description, e.Amount,
-        e.PaidAmount, e.Balance, e.PaymentStatus, e.Payee, e.SupplierId, e.Supplier?.Name, e.Kind, e.SourceCashMovementId is not null,
+        e.PaidAmount, e.Balance, e.PaymentStatus, e.PersonId, e.Payee, e.SupplierId, e.Supplier?.Name, e.Kind, e.SourceCashMovementId is not null,
         e.RecurringExpenseId, e.Period, e.Notes, e.Status, e.CreatedAt, e.CreatedBy.Name, e.CancelledAt, e.CancelledBy?.Name,
         e.CancelReason,
         e.Payments.OrderBy(p => p.CreatedAt)
@@ -82,6 +84,7 @@ public record ExpenseSummaryResponse(
     string CategoryName,
     string CategoryType,
     string Description,
+    Guid? PersonId,
     string? Payee,
     decimal Amount,
     decimal Balance,
@@ -89,9 +92,10 @@ public record ExpenseSummaryResponse(
     string Kind,
     string Status);
 
-public record PayeeBalanceResponse(string Payee, decimal Owed, int PendingCount, DateOnly OldestIncurredOn);
+public record PayeeBalanceResponse(Guid PersonId, string Payee, decimal Owed, int PendingCount, DateOnly OldestIncurredOn);
 
 public record PayeeWeekResponse(
+    Guid PersonId,
     string Payee,
     DateOnly WeekStart,
     DateOnly WeekEnd,
@@ -101,4 +105,4 @@ public record PayeeWeekResponse(
     bool HasRestDay,
     decimal Owed);
 
-public record PayBalanceResponse(string Payee, decimal Paid, decimal Owed, List<ExpenseSummaryResponse> Expenses);
+public record PayBalanceResponse(Guid PersonId, string Payee, decimal Paid, decimal Owed, List<ExpenseSummaryResponse> Expenses);

@@ -22,19 +22,22 @@ const session = {
 const expense = {
   id: 'exp-1', number: 1, folio: 'G-000001', incurredOn: today, categoryId: 'cat-wages', categoryName: 'Sueldos',
   categoryType: 'operating', description: 'Sueldo', amount: '500', paidAmount: '0', balance: '500', paymentStatus: 'pending',
-  payee: 'Panadero', supplierId: null, supplierName: null, kind: 'regular', fromCashMovement: false, recurringExpenseId: null,
+  personId: 'per-1', payee: 'Panadero', supplierId: null, supplierName: null, kind: 'regular', fromCashMovement: false, recurringExpenseId: null,
   period: null, notes: null, status: 'confirmed', createdAt: '2026-12-12T15:00:00Z', createdByName: 'Ana', cancelledAt: null,
   cancelledByName: null, cancelReason: null, payments: [],
 }
 const summary = {
   id: 'exp-1', folio: 'G-000001', incurredOn: today, categoryName: 'Sueldos', categoryType: 'operating', description: 'Sueldo',
-  payee: 'Panadero', amount: '500', balance: '500', paymentStatus: 'pending', kind: 'regular', status: 'confirmed',
+  personId: 'per-1', payee: 'Panadero', amount: '500', balance: '500', paymentStatus: 'pending', kind: 'regular', status: 'confirmed',
 }
+const baker = { id: 'per-1', name: 'Panadero', dailyRate: '500', notes: null, isActive: true }
+const helper = { id: 'per-2', name: 'Ayudante', dailyRate: null, notes: null, isActive: true }
 const base = {
+  'GET /api/people': () => ({ status: 200, body: [baker, helper, { ...helper, id: 'per-3', name: 'Antiguo', isActive: false }] }),
   'GET /api/auth/me': () => ({ status: 200, body: adminUser }),
   'GET /api/expense-categories': () => ({ status: 200, body: [gas, wages] }),
   'GET /api/expenses?*': () => ({ status: 200, body: [summary] }),
-  'GET /api/expenses/balances': () => ({ status: 200, body: [{ payee: 'Panadero', owed: '500', pendingCount: 1, oldestIncurredOn: today }] }),
+  'GET /api/expenses/balances': () => ({ status: 200, body: [{ personId: 'per-1', payee: 'Panadero', owed: '500', pendingCount: 1, oldestIncurredOn: today }] }),
   'GET /api/cash-sessions/current': () => ({ status: 200, body: session }),
 }
 
@@ -55,7 +58,7 @@ describe('expenses', () => {
   })
 
   it('lists other pending expenses one by one, without "Pagar semana"', async () => {
-    const gasBill = { ...summary, id: 'exp-7', categoryName: 'Gas', description: 'Recarga de gas', payee: 'Gasera', amount: '900', balance: '900' }
+    const gasBill = { ...summary, id: 'exp-7', categoryName: 'Gas', description: 'Recarga de gas', personId: null, payee: 'Gasera', amount: '900', balance: '900' }
     stubApi({
       ...base,
       'GET /api/expenses?*': () => ({ status: 200, body: [gasBill] }),
@@ -93,7 +96,7 @@ describe('expenses', () => {
     expect(await screen.findByLabelText('Monto')).toHaveValue('500.00')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar gasto' }))
 
-    expect(body(calls, 'POST /api/expenses')).toMatchObject({ categoryId: 'cat-wages', payee: 'Panadero', amount: '500.00', payment: null })
+    expect(body(calls, 'POST /api/expenses')).toMatchObject({ categoryId: 'cat-wages', personId: 'per-1', amount: '500.00', payment: null })
   })
 
   it('registers an advance as a partial payment', async () => {
@@ -120,7 +123,7 @@ describe('expenses', () => {
       ...base,
       'GET /api/expenses/week?*': () => ({
         status: 200,
-        body: { payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67', hasRestDay: false, owed: '2500' },
+        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67', hasRestDay: false, owed: '2500' },
       }),
       'POST /api/expenses': () => ({ status: 201, body: expense }),
       'POST /api/expenses/pay-balance': () => ({ status: 200, body: { payee: 'Panadero', paid: '2916.67', owed: '0', expenses: [] } }),
@@ -133,8 +136,8 @@ describe('expenses', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pagar $2,916.67' }))
 
     expect(await screen.findByText('Pagaste $2,916.67 a Panadero.')).toBeInTheDocument()
-    expect(body(calls, 'POST /api/expenses')).toMatchObject({ kind: 'rest_day', amount: '416.67', payee: 'Panadero', categoryId: 'cat-wages', payment: null })
-    expect(body(calls, 'POST /api/expenses/pay-balance')).toMatchObject({ payee: 'Panadero', amount: null, method: 'cash' })
+    expect(body(calls, 'POST /api/expenses')).toMatchObject({ kind: 'rest_day', amount: '416.67', personId: 'per-1', categoryId: 'cat-wages', payment: null })
+    expect(body(calls, 'POST /api/expenses/pay-balance')).toMatchObject({ personId: 'per-1', amount: null, method: 'cash' })
   })
 
   it('does not count the rest day twice after a failed payment', async () => {
@@ -144,7 +147,7 @@ describe('expenses', () => {
       'GET /api/expenses/week?*': () => ({
         status: 200,
         body: {
-          payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67',
+          personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67',
           hasRestDay: restRecorded, owed: restRecorded ? '2916.67' : '2500',
         },
       }),
@@ -169,7 +172,7 @@ describe('expenses', () => {
       ...base,
       'GET /api/expenses/week?*': () => ({
         status: 200,
-        body: { payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: false, owed: '2000' },
+        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: false, owed: '2000' },
       }),
       'POST /api/expenses/pay-balance': () => ({ status: 200, body: { payee: 'Panadero', paid: '2000', owed: '0', expenses: [] } }),
     })
@@ -200,7 +203,102 @@ describe('expenses', () => {
     await userEvent.selectOptions(screen.getByLabelText('Categoría del gasto'), 'cat-gas')
     await userEvent.click(screen.getByRole('button', { name: 'Convertir' }))
 
-    expect(body(calls, 'POST /api/cash-movements/mov-1/expense')).toEqual({ categoryId: 'cat-gas' })
+    expect(body(calls, 'POST /api/cash-movements/mov-1/expense')).toEqual({ categoryId: 'cat-gas', personId: null })
+  })
+
+  it('asks who is paid for wages and fills the amount from the daily pay', async () => {
+    const calls = stubApi({ ...base, 'POST /api/expenses': () => ({ status: 201, body: expense }) })
+
+    renderApp('/gastos/nuevo')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sueldos' }))
+    const person = screen.getByLabelText('A quién se paga')
+    expect(person).toBeRequired()
+    // Only active people can be chosen.
+    expect(within(person).queryByRole('option', { name: 'Antiguo' })).not.toBeInTheDocument()
+    await userEvent.selectOptions(person, 'per-1')
+    expect(screen.getByLabelText('Monto')).toHaveValue('500.00')
+    await userEvent.clear(screen.getByLabelText('Monto'))
+    await userEvent.type(screen.getByLabelText('Monto'), '450')
+    await userEvent.type(screen.getByLabelText('Descripción'), 'Sueldo del lunes')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar gasto' }))
+
+    expect(body(calls, 'POST /api/expenses')).toMatchObject({ categoryId: 'cat-wages', personId: 'per-1', amount: '450' })
+  })
+
+  it('adds a new person from the expense form', async () => {
+    const calls = stubApi({ ...base, 'POST /api/people': () => ({ status: 201, body: { id: 'per-9', name: 'Repartidor', dailyRate: '300', notes: null, isActive: true } }) })
+
+    renderApp('/gastos/nuevo')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sueldos' }))
+    await userEvent.click(screen.getByRole('button', { name: '+ Nueva persona' }))
+    await userEvent.type(screen.getByLabelText('Nombre de la persona'), 'Repartidor')
+    await userEvent.type(screen.getByLabelText('Pago diario (opcional)'), '300')
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar persona' }))
+
+    expect(body(calls, 'POST /api/people')).toEqual({ name: 'Repartidor', dailyRate: '300', notes: null })
+    await waitFor(() => expect(screen.getByLabelText('Monto')).toHaveValue('300.00'))
+  })
+
+  it('pays only part of the week and keeps the rest owed', async () => {
+    const calls = stubApi({
+      ...base,
+      'GET /api/expenses/week?*': () => ({
+        status: 200,
+        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: true, owed: '2000' },
+      }),
+      'POST /api/expenses/pay-balance': () => ({ status: 200, body: { personId: 'per-1', payee: 'Panadero', paid: '1500', owed: '500', expenses: [] } }),
+    })
+
+    renderApp('/gastos')
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
+    const amount = await screen.findByLabelText('Monto a pagar')
+    expect(amount).toHaveValue('2000.00')
+    await userEvent.clear(amount)
+    await userEvent.type(amount, '1500')
+    expect(screen.getByText('Abono: le seguirás debiendo $500.00.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar $1,500.00' }))
+
+    expect(await screen.findByText('Pagaste $1,500.00 a Panadero. Le debes $500.00.')).toBeInTheDocument()
+    expect(body(calls, 'POST /api/expenses/pay-balance')).toMatchObject({ personId: 'per-1', amount: '1500.00' })
+  })
+
+  it('does not pay more than the week total', async () => {
+    const calls = stubApi({
+      ...base,
+      'GET /api/expenses/week?*': () => ({
+        status: 200,
+        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: true, owed: '2000' },
+      }),
+    })
+
+    renderApp('/gastos')
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
+    const amount = await screen.findByLabelText('Monto a pagar')
+    await userEvent.clear(amount)
+    await userEvent.type(amount, '2500')
+
+    expect(screen.getByRole('button', { name: 'Pagar $2,000.00' })).toBeDisabled()
+    expect(calls.some((c) => c.key === 'POST /api/expenses/pay-balance')).toBe(false)
+  })
+
+  it('asks who was paid when a withdrawal becomes wages', async () => {
+    const calls = stubApi({
+      ...base,
+      'GET /api/cash-sessions/cs-1/movements': () => ({
+        status: 200,
+        body: [{ id: 'mov-1', type: 'withdrawal', amount: '500', reason: 'Sueldo', createdAt: '2026-12-12T16:00:00Z', createdByName: 'Luis', expenseId: null }],
+      }),
+      'POST /api/cash-movements/mov-1/expense': () => ({ status: 201, body: expense }),
+    })
+
+    renderApp('/ventas/caja')
+    await userEvent.click(await screen.findByRole('button', { name: 'Convertir en gasto' }))
+    await userEvent.selectOptions(screen.getByLabelText('Categoría del gasto'), 'cat-wages')
+    expect(screen.getByRole('button', { name: 'Convertir' })).toBeDisabled()
+    await userEvent.selectOptions(screen.getByLabelText('A quién se paga'), 'per-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Convertir' }))
+
+    expect(body(calls, 'POST /api/cash-movements/mov-1/expense')).toEqual({ categoryId: 'cat-wages', personId: 'per-1' })
   })
 
   it('keeps the cashier out', async () => {

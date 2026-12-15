@@ -3,6 +3,7 @@ import { NavLink } from 'react-router'
 const tabs = [
   { to: '/gastos', label: 'Gastos', end: true },
   { to: '/gastos/recurrentes', label: 'Recurrentes', end: false },
+  { to: '/gastos/personas', label: 'Personas', end: false },
   { to: '/gastos/categorias', label: 'Categorías', end: false },
   { to: '/gastos/consultas', label: 'Consultas', end: false },
 ]
