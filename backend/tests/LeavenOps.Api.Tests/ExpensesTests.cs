@@ -167,8 +167,12 @@ public class ExpensesTests(ApiFactory factory)
 
         var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(baker)}&date={monday.AddDays(6):yyyy-MM-dd}");
 
+        // Without a date (paying on a later day), it is the week of the latest pending work day.
+        var undated = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(baker)}");
+
         Assert.Equal((monday, monday.AddDays(6), 5, (decimal?)500m, (decimal?)416.67m, false, 2500m),
             (week!.WeekStart, week.WeekEnd, week.DaysWorked, week.DailyRate, week.SuggestedRestDay, week.HasRestDay, week.Owed));
+        Assert.Equal((monday, 5), (undated!.WeekStart, undated.DaysWorked));
     }
 
     [Fact]

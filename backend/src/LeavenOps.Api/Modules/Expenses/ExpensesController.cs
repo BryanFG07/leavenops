@@ -259,7 +259,11 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         var key = NameKey.From(clean);
-        var day = date ?? clock.Today;
+        // Without a date, the week being paid is the one of the latest pending work day, so paying on
+        // Monday still shows last week.
+        var latestPending = await Owed().Where(e => e.PayeeKey == key && e.Kind == ExpenseKind.Regular)
+            .MaxAsync(e => (DateOnly?)e.IncurredOn);
+        var day = date ?? latestPending ?? clock.Today;
         var start = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
         var end = start.AddDays(6);
 
