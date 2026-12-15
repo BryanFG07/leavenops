@@ -95,7 +95,9 @@ export function useChangeExpensePerson(id: string) {
   const invalidate = useInvalidate()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (personId: string) => api<Expense>(`/api/expenses/${id}`, { method: 'PATCH', body: { personId } }),
+    // An empty id is "No aplica": the expense no longer has a person.
+    mutationFn: (personId: string) =>
+      api<Expense>(`/api/expenses/${id}`, { method: 'PATCH', body: personId ? { personId } : { clearPerson: true } }),
     onSuccess: (expense) => {
       queryClient.setQueryData(expenseKeys.detail(id), expense)
       invalidate()

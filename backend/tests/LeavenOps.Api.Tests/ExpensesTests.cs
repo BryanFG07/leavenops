@@ -331,6 +331,25 @@ public class ExpensesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_person_can_be_removed_except_from_wages()
+    {
+        var (admin, categoryId) = await SetupAsync();
+        var gasStation = await PersonAsync(admin, "Gasera");
+        var baker = await PersonAsync(admin, "Panadero");
+        var gas = await RecordAsync(admin, Expense(categoryId, 300m, person: gasStation, description: "Gas"));
+        var wage = await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: baker, description: "Sueldo"));
+
+        var cleared = await admin.PatchAsJsonAsync($"/api/expenses/{gas.Id}", new UpdateExpenseRequest(null, null, null, ClearPerson: true));
+        var wageCleared = await admin.PatchAsJsonAsync($"/api/expenses/{wage.Id}", new UpdateExpenseRequest(null, null, null, ClearPerson: true));
+        var updated = await cleared.Content.ReadFromJsonAsync<ExpenseResponse>();
+        var stillWage = await admin.GetFromJsonAsync<ExpenseResponse>($"/api/expenses/{wage.Id}");
+
+        Assert.Equal(((Guid?)null, (string?)null), (updated!.PersonId, updated.Payee));
+        Assert.Equal(["required"], (await wageCleared.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
+        Assert.Equal(baker, stillWage!.PersonId);
+    }
+
+    [Fact]
     public async Task The_people_catalog_keeps_names_unique_and_validates()
     {
         var admin = await factory.LoggedInAdminAsync();

@@ -25,7 +25,8 @@ public record RecordExpenseRequest(
     Guid? RecurringExpenseId);
 
 // PersonId changes who is paid (null keeps it).
-public record UpdateExpenseRequest(string? Description, Guid? PersonId, string? Notes);
+// A null field keeps its value; ClearPerson removes the person ("No aplica"), never on wages.
+public record UpdateExpenseRequest(string? Description, Guid? PersonId, string? Notes, bool ClearPerson = false);
 
 public record CancelExpenseRequest(string? Reason);
 

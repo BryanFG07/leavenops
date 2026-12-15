@@ -323,6 +323,47 @@ describe('expenses', () => {
     expect(screen.queryByRole('button', { name: 'Guardar persona' })).not.toBeInTheDocument()
   })
 
+  it('removes the person with "No aplica", but not from wages', async () => {
+    const gasBill = { ...expense, categoryId: 'cat-gas', categoryName: 'Gas', personId: 'per-2', payee: 'Ayudante' }
+    let current: object = gasBill
+    const calls = stubApi({
+      ...base,
+      'GET /api/expenses/exp-1': () => ({ status: 200, body: current }),
+      'PATCH /api/expenses/exp-1': () => {
+        current = { ...gasBill, personId: null, payee: null }
+        return { status: 200, body: current }
+      },
+    })
+
+    renderApp('/gastos/exp-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar persona' }))
+    const picker = screen.getByLabelText('A quién se paga (opcional)')
+    await userEvent.selectOptions(picker, 'No aplica')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar persona' }))
+
+    expect(body(calls, 'PATCH /api/expenses/exp-1')).toEqual({ clearPerson: true })
+    expect(await screen.findByRole('button', { name: 'Asignar persona' })).toBeInTheDocument()
+  })
+
+  it('keeps the person required when changing it on wages', async () => {
+    stubApi({ ...base, 'GET /api/expenses/exp-1': () => ({ status: 200, body: expense }) })
+
+    renderApp('/gastos/exp-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar persona' }))
+    const picker = screen.getByLabelText('A quién se paga')
+    expect(picker).toBeRequired()
+    expect(within(picker).queryByRole('option', { name: 'No aplica' })).not.toBeInTheDocument()
+  })
+
+  it('offers "No aplica" when the person is optional', async () => {
+    stubApi(base)
+
+    renderApp('/gastos/nuevo')
+    await userEvent.click(await screen.findByRole('button', { name: 'Gas' }))
+
+    expect(within(screen.getByLabelText('A quién se paga (opcional)')).getByRole('option', { name: 'No aplica' })).toHaveValue('')
+  })
+
   it('keeps the cashier out', async () => {
     stubApi({ 'GET /api/auth/me': () => ({ status: 200, body: cashierUser }) })
 

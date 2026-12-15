@@ -173,7 +173,13 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         if (expense is null) return NotFound();
 
         if (request.Description is not null) expense.Description = CleanDescription(request.Description);
-        if (request.PersonId is not null && request.PersonId != expense.PersonId)
+        if (request.ClearPerson)
+        {
+            if (expense.CategoryId == ExpenseCategory.WagesId) ModelState.AddModelError("personId", "required");
+            expense.PersonId = null;
+            expense.Payee = null;
+        }
+        else if (request.PersonId is not null && request.PersonId != expense.PersonId)
         {
             var person = await FindPersonAsync(request.PersonId, required: true);
             if (person is not null)

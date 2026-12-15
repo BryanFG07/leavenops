@@ -40,7 +40,7 @@ export function PersonPicker({ id, value, onChange, required, error }: Props) {
     <div className="space-y-2">
       <SelectField id={id} label={required ? 'A quién se paga' : 'A quién se paga (opcional)'} required={required} value={value}
         error={error} onChange={(e) => onChange(active.find((p) => p.id === e.target.value) ?? null)}>
-        <option value="">{required ? 'Elige…' : 'Nadie en particular'}</option>
+        <option value="">{required ? 'Elige…' : 'No aplica'}</option>
         {active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </SelectField>
       {!adding ? (

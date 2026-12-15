@@ -8,7 +8,7 @@ import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatDate, formatMoney } from '../lib/format'
 import { errorMessage, fieldError, generalError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
-import { useAddPayment, useCancelExpense, useChangeExpensePerson, useExpense } from './expensesApi'
+import { useAddPayment, useCancelExpense, useChangeExpensePerson, useExpense, useExpenseCategories } from './expensesApi'
 import { PaymentFields, type PaymentDraft } from './PaymentFields'
 import { PersonPicker } from './PersonPicker'
 import { categoryTypeLabels, expenseMethodLabels, paymentStatusLabels, type Expense } from './types'
@@ -147,6 +147,8 @@ function ChangePerson({ expense }: { expense: Expense }) {
   const change = useChangeExpensePerson(expense.id)
   const [open, setOpen] = useState(false)
   const [personId, setPersonId] = useState(expense.personId ?? '')
+  // Wages always say who was paid; other expenses can go back to "No aplica".
+  const wages = useExpenseCategories().data?.find((c) => c.id === expense.categoryId)?.isWages ?? false
 
   if (!open) {
     return (
@@ -158,7 +160,7 @@ function ChangePerson({ expense }: { expense: Expense }) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!personId || change.isPending) return
+    if ((wages && !personId) || personId === (expense.personId ?? '') || change.isPending) return
     change.mutate(personId, { onSuccess: () => setOpen(false) })
   }
 
@@ -167,10 +169,10 @@ function ChangePerson({ expense }: { expense: Expense }) {
 
   return (
     <form onSubmit={submit} className="mt-3 space-y-2 rounded-xl bg-cream-50 p-3">
-      <PersonPicker id="change-person" value={personId} required onChange={(p) => setPersonId(p?.id ?? '')} />
+      <PersonPicker id="change-person" value={personId} required={wages} onChange={(p) => setPersonId(p?.id ?? '')} />
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       <div className="flex gap-2">
-        <Button type="submit" disabled={!personId || personId === expense.personId || change.isPending}>Guardar persona</Button>
+        <Button type="submit" disabled={(wages && !personId) || personId === (expense.personId ?? '') || change.isPending}>Guardar persona</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
       </div>
     </form>
