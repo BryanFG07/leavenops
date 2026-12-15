@@ -2,9 +2,9 @@ namespace LeavenOps.Api.Modules.Expenses;
 
 public record ExpenseCategoryRequest(string? Name, string? Type, int? SortOrder);
 
-public record ExpenseCategoryResponse(Guid Id, string Name, string Type, int SortOrder, bool IsActive)
+public record ExpenseCategoryResponse(Guid Id, string Name, string Type, int SortOrder, bool IsActive, bool IsWages)
 {
-    public static ExpenseCategoryResponse From(ExpenseCategory c) => new(c.Id, c.Name, c.Type, c.SortOrder, c.IsActive);
+    public static ExpenseCategoryResponse From(ExpenseCategory c) => new(c.Id, c.Name, c.Type, c.SortOrder, c.IsActive, c.IsWages);
 }
 
 // A payment for one expense. Amount defaults to the whole balance; PaidOn defaults to today.

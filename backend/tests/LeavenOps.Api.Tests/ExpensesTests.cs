@@ -132,7 +132,8 @@ public class ExpensesTests(ApiFactory factory)
     [Fact]
     public async Task The_balance_per_payee_and_paying_the_week_oldest_first()
     {
-        var (admin, categoryId) = await SetupAsync();
+        var (admin, _) = await SetupAsync();
+        var categoryId = ExpenseCategory.WagesId;
         await factory.FreshCashSessionAsync(admin, 2000m);
         var baker = Unique("Panadero");
         var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
@@ -157,7 +158,8 @@ public class ExpensesTests(ApiFactory factory)
     [Fact]
     public async Task The_week_suggests_a_proportional_rest_day()
     {
-        var (admin, categoryId) = await SetupAsync();
+        var (admin, _) = await SetupAsync();
+        var categoryId = ExpenseCategory.WagesId;
         var baker = Unique("Panadero");
         var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7)).AddDays(-7);
         for (var day = 0; day < 5; day++)
@@ -173,6 +175,36 @@ public class ExpensesTests(ApiFactory factory)
         Assert.Equal((monday, monday.AddDays(6), 5, (decimal?)500m, (decimal?)416.67m, false, 2500m),
             (week!.WeekStart, week.WeekEnd, week.DaysWorked, week.DailyRate, week.SuggestedRestDay, week.HasRestDay, week.Owed));
         Assert.Equal((monday, 5), (undated!.WeekStart, undated.DaysWorked));
+    }
+
+    [Fact]
+    public async Task Only_unpaid_wages_have_a_payee_balance_and_a_week()
+    {
+        var (admin, otherCategory) = await SetupAsync();
+        var supplier = Unique("Gasera");
+        var baker = Unique("Panadero");
+        await RecordAsync(admin, Expense(otherCategory, 900m, payee: supplier));
+        await RecordAsync(admin, Expense(otherCategory, 100m, payee: baker));
+        await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, payee: baker, description: "Sueldo"));
+
+        var balances = await admin.GetFromJsonAsync<List<PayeeBalanceResponse>>("/api/expenses/balances");
+        var supplierWeek = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?payee={Uri.EscapeDataString(supplier)}");
+        var paySupplier = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
+            new PayBalanceRequest(Guid.NewGuid(), supplier, null, null, ExpensePaymentMethod.Cash, false));
+        var payBaker = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
+            new PayBalanceRequest(Guid.NewGuid(), baker, null, null, ExpensePaymentMethod.Cash, false));
+        var bakerOther = (await admin.GetFromJsonAsync<List<ExpenseSummaryResponse>>(
+            $"/api/expenses?payee={Uri.EscapeDataString(baker)}&paymentStatus=pending"))!;
+        var categories = await admin.GetFromJsonAsync<List<ExpenseCategoryResponse>>("/api/expense-categories");
+
+        Assert.DoesNotContain(balances!, b => b.Payee == supplier);
+        Assert.Equal((500m, 1), balances!.Where(b => b.Payee == baker).Select(b => (b.Owed, b.PendingCount)).Single());
+        Assert.Equal((0, 0m), (supplierWeek!.DaysWorked, supplierWeek.Owed));
+        Assert.Equal("nothing_owed", (await paySupplier.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
+        Assert.Equal(500m, (await payBaker.Content.ReadFromJsonAsync<PayBalanceResponse>())!.Paid);
+        // The baker's non-wage expense stays pending, to be paid on its own.
+        Assert.Equal([100m], bakerOther.Select(e => e.Balance));
+        Assert.True(categories!.Single(c => c.Id == ExpenseCategory.WagesId).IsWages);
     }
 
     [Fact]
@@ -210,7 +242,8 @@ public class ExpensesTests(ApiFactory factory)
     [Fact]
     public async Task The_same_payment_sent_twice_at_once_is_paid_once()
     {
-        var (admin, categoryId) = await SetupAsync();
+        var (admin, _) = await SetupAsync();
+        var categoryId = ExpenseCategory.WagesId;
         await factory.FreshCashSessionAsync(admin, 1000m);
         var expense = await RecordAsync(admin, Expense(categoryId, 1000m, payee: Unique("Panadero")));
         var advance = Paid(ExpensePaymentMethod.Cash, 300m, fromRegister: true);

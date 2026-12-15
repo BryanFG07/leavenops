@@ -9,6 +9,8 @@ export interface ExpenseCategory {
   type: ExpenseCategoryType
   sortOrder: number
   isActive: boolean
+  // The seeded wages category ("Sueldos"): only wages have "Pagar semana".
+  isWages: boolean
 }
 
 export interface ExpensePayment {

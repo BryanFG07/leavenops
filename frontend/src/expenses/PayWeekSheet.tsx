@@ -28,7 +28,7 @@ export function PayWeekSheet({ payee, onClose }: { payee: string; onClose: () =>
   const restCents = w?.hasRestDay || restValue.trim() === '' ? 0 : toCents(restValue)
   const owedCents = w ? toCents(w.owed) : 0
   const totalCents = owedCents + (Number.isNaN(restCents) ? 0 : restCents)
-  const salaries = categories.data?.find((c) => c.name.toLowerCase() === 'sueldos' && c.isActive) ?? categories.data?.find((c) => c.isActive)
+  const salaries = categories.data?.find((c) => c.isWages)
   const busy = recordRestDay.isPending || payBalance.isPending
 
   useEffect(() => {
@@ -98,7 +98,7 @@ export function PayWeekSheet({ payee, onClose }: { payee: string; onClose: () =>
               </div>
             </dl>
             <PaymentFields value={payment} onChange={setPayment} />
-            {restCents > 0 && !salaries && <p role="alert" className="text-sm text-red-800">Activa una categoría de gasto para registrar el día de descanso.</p>}
+            {restCents > 0 && !salaries && <p role="alert" className="text-sm text-red-800">No se encontró la categoría de sueldos.</p>}
             {errorText && <p role="alert" className="text-sm text-red-800">{errorText}</p>}
             <Button type="submit" className="w-full" disabled={busy || Number.isNaN(restCents) || totalCents <= 0}>
               {busy ? 'Guardando…' : `Pagar ${formatMoney(totalCents / 100)}`}

@@ -11,6 +11,12 @@ public class ExpenseCategory : IHasTimestamps
 {
     public const int NameMaxLength = 60;
 
+    // The seeded "Sueldos" category (may be renamed). Only wages have a payee week, a rest day and
+    // "Pagar semana"; other pending expenses are paid one by one.
+    public static readonly Guid WagesId = Guid.Parse("019ac8a0-0000-7000-8000-000000000005");
+
+    public bool IsWages => Id == WagesId;
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public required string Name { get; set; }
     public required string NameKey { get; set; }
@@ -150,6 +156,7 @@ public class ExpenseCategoryConfiguration : IEntityTypeConfiguration<ExpenseCate
         builder.Property(c => c.NameKey).HasMaxLength(ExpenseCategory.NameMaxLength);
         builder.HasIndex(c => c.NameKey).IsUnique();
         builder.Property(c => c.Type).HasMaxLength(20);
+        builder.Ignore(c => c.IsWages);
 
         // Initial categories approved by the owner (docs/e4-gastos.md, P3). Editable afterwards.
         builder.HasData(

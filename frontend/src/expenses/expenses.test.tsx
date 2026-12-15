@@ -12,8 +12,8 @@ afterEach(() => {
 })
 
 const today = businessToday()
-const gas = { id: 'cat-gas', name: 'Gas', type: 'operating', sortOrder: 4, isActive: true }
-const wages = { id: 'cat-wages', name: 'Sueldos', type: 'operating', sortOrder: 5, isActive: true }
+const gas = { id: 'cat-gas', name: 'Gas', type: 'operating', sortOrder: 4, isActive: true, isWages: false }
+const wages = { id: 'cat-wages', name: 'Sueldos', type: 'operating', sortOrder: 5, isActive: true, isWages: true }
 const session = {
   id: 'cs-1', number: 1, folio: 'K-000001', businessDate: today, status: 'open', openedAt: '2026-12-12T14:00:00Z',
   openedByName: 'Ana', openingAmount: '500', salesCount: 0, cashSales: '0', transferSales: '0', withdrawals: '0',
@@ -52,6 +52,22 @@ describe('expenses', () => {
     expect(within(pending).getByText('Panadero')).toBeInTheDocument()
     expect(within(pending).getByText('$500.00')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Repetir Sueldo' })).toHaveAttribute('href', '/gastos/nuevo?repetir=exp-1')
+  })
+
+  it('lists other pending expenses one by one, without "Pagar semana"', async () => {
+    const gasBill = { ...summary, id: 'exp-7', categoryName: 'Gas', description: 'Recarga de gas', payee: 'Gasera', amount: '900', balance: '900' }
+    stubApi({
+      ...base,
+      'GET /api/expenses?*': () => ({ status: 200, body: [gasBill] }),
+      'GET /api/expenses/balances': () => ({ status: 200, body: [] }),
+    })
+
+    renderApp('/gastos')
+
+    const pending = await screen.findByRole('region', { name: 'Pendientes' })
+    // The stub answers the same list for the pending and the partly paid queries.
+    expect(within(pending).getAllByRole('link', { name: /Recarga de gas/ })[0]).toHaveAttribute('href', '/gastos/exp-7')
+    expect(within(pending).queryByRole('button', { name: 'Pagar semana' })).not.toBeInTheDocument()
   })
 
   it('records a cash expense that came out of the register', async () => {

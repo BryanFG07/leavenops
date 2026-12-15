@@ -244,7 +244,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
     }
 
     // GET /api/expenses/balances
-    // What is still owed to each payee ("Le debes $X"), across all their pending expenses.
+    // Unpaid wages per payee ("Le debes $X"); only wages have a payee balance.
     [HttpGet("balances")]
     public async Task<IEnumerable<PayeeBalanceResponse>> Balances()
     {
@@ -280,7 +280,8 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         var end = start.AddDays(6);
 
         var week = await db.Expenses.AsNoTracking()
-            .Where(e => e.PayeeKey == key && e.Status == ExpenseStatus.Confirmed && e.IncurredOn >= start && e.IncurredOn <= end)
+            .Where(e => e.PayeeKey == key && e.CategoryId == ExpenseCategory.WagesId && e.Status == ExpenseStatus.Confirmed
+                && e.IncurredOn >= start && e.IncurredOn <= end)
             .Select(e => new { e.Kind, e.IncurredOn, e.Amount, e.Number })
             .ToListAsync();
         var worked = week.Where(e => e.Kind == ExpenseKind.Regular).ToList();
@@ -297,7 +298,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
     }
 
     // POST /api/expenses/pay-balance
-    // Pays what is owed to a payee, oldest expense first, with one register withdrawal ("Pagar semana").
+    // Pays the unpaid wages of a payee, oldest first, with one register withdrawal ("Pagar semana").
     [HttpPost("pay-balance")]
     public async Task<ActionResult<PayBalanceResponse>> PayBalance(PayBalanceRequest request)
     {
@@ -317,7 +318,7 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         var pending = await db.Expenses
             .FromSql($"""
                 SELECT * FROM expenses
-                WHERE payee_key = {key} AND status = 'confirmed' AND paid_amount < amount
+                WHERE payee_key = {key} AND category_id = {ExpenseCategory.WagesId} AND status = 'confirmed' AND paid_amount < amount
                 ORDER BY incurred_on, number
                 FOR UPDATE
                 """)
@@ -462,8 +463,11 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
 
     private Guid UserId => AuthClaims.GetUserId(User)!.Value;
 
+    // Unpaid wages with a payee: what "Le debes $X" and "Pagar semana" work on. Other pending
+    // expenses are paid one by one with POST /api/expenses/{id}/payments.
     private IQueryable<Expense> Owed() =>
-        db.Expenses.Where(e => e.PayeeKey != null && e.Status == ExpenseStatus.Confirmed && e.PaidAmount < e.Amount);
+        db.Expenses.Where(e => e.PayeeKey != null && e.CategoryId == ExpenseCategory.WagesId
+            && e.Status == ExpenseStatus.Confirmed && e.PaidAmount < e.Amount);
 
     private async Task<PayBalanceResponse> BalanceResultAsync(string key, string payee, Guid groupId)
     {

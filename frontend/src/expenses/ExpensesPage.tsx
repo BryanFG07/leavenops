@@ -6,7 +6,7 @@ import { formatDate, formatMoney } from '../lib/format'
 import { generalError } from '../lib/messages'
 import { toCents } from '../lib/money'
 import { ExpensesTabs } from './ExpensesTabs'
-import { useBalances, useExpenses, usePendingExpenses } from './expensesApi'
+import { useBalances, useExpenseCategories, useExpenses, usePendingExpenses } from './expensesApi'
 import { scheduleLabel, useDueRecurring, useSkipRecurring } from './recurringApi'
 import { PayWeekSheet } from './PayWeekSheet'
 import { paymentStatusLabels, type ExpenseSummary } from './types'
@@ -28,13 +28,16 @@ export function ExpensesPage() {
   const expenses = useExpenses(from, to)
   const pending = usePendingExpenses(yearAgo(today), today)
   const balances = useBalances()
+  const categories = useExpenseCategories()
   const [paying, setPaying] = useState<string | null>(null)
   const due = useDueRecurring()
   const skip = useSkipRecurring()
 
   const confirmed = (expenses.data ?? []).filter((e) => e.status === 'confirmed')
   const totalCents = confirmed.reduce((sum, e) => sum + toCents(e.amount), 0)
-  const withoutPayee = (pending.data ?? []).filter((e) => !e.payee)
+  // Wages with a payee are paid with "Pagar semana"; everything else pending is listed one by one.
+  const wagesNames = new Set((categories.data ?? []).filter((c) => c.isWages).map((c) => c.name))
+  const withoutPayee = (pending.data ?? []).filter((e) => !(e.payee && wagesNames.has(e.categoryName)))
 
   return (
     <div>
