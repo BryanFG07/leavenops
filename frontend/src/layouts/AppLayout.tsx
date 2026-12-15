@@ -15,7 +15,8 @@ export function AppLayout() {
 
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="hidden w-60 shrink-0 flex-col bg-coffee-800 text-cream-100 md:flex">
+      {/* On desktop the menu stays in place (its own scroll) while the content scrolls. */}
+      <aside className="hidden w-60 shrink-0 flex-col bg-coffee-800 text-cream-100 md:sticky md:top-0 md:flex md:h-dvh md:overflow-y-auto">
         <div className="px-6 py-6">
           <Logo className="text-3xl text-cream-50" />
         </div>
