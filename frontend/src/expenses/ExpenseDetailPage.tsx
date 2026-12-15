@@ -8,8 +8,9 @@ import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatDate, formatMoney } from '../lib/format'
 import { errorMessage, fieldError, generalError } from '../lib/messages'
 import { ExpensesTabs } from './ExpensesTabs'
-import { useAddPayment, useCancelExpense, useExpense } from './expensesApi'
+import { useAddPayment, useCancelExpense, useChangeExpensePerson, useExpense } from './expensesApi'
 import { PaymentFields, type PaymentDraft } from './PaymentFields'
+import { PersonPicker } from './PersonPicker'
 import { categoryTypeLabels, expenseMethodLabels, paymentStatusLabels, type Expense } from './types'
 
 export function ExpenseDetailPage() {
@@ -44,6 +45,7 @@ export function ExpenseDetailPage() {
             )}
             {e.fromCashMovement && <p className="mt-1 text-sm text-coffee-600">Registrado desde un retiro de caja.</p>}
             {e.notes && <p className="mt-2 text-sm text-coffee-700">Nota: {e.notes}</p>}
+            {e.status === 'confirmed' && <ChangePerson expense={e} />}
           </section>
 
           {e.payments.length > 0 && (
@@ -135,6 +137,41 @@ function CancelExpense({ id }: { id: string }) {
       <div className="flex gap-2">
         <Button type="submit" disabled={cancel.isPending || reason.trim() === ''}>Confirmar cancelación</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>No cancelar</Button>
+      </div>
+    </form>
+  )
+}
+
+// Picks who the expense is paid to from the people list; what is owed moves with it.
+function ChangePerson({ expense }: { expense: Expense }) {
+  const change = useChangeExpensePerson(expense.id)
+  const [open, setOpen] = useState(false)
+  const [personId, setPersonId] = useState(expense.personId ?? '')
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-2 text-sm font-semibold text-coffee-700 underline">
+        {expense.personId ? 'Cambiar persona' : 'Asignar persona'}
+      </button>
+    )
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!personId || change.isPending) return
+    change.mutate(personId, { onSuccess: () => setOpen(false) })
+  }
+
+  const error = change.error instanceof ApiError && change.error.code ? errorMessage(change.error.code)
+    : fieldError(change.error, 'personId') ?? generalError(change.error)
+
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-2 rounded-xl bg-cream-50 p-3">
+      <PersonPicker id="change-person" value={personId} required onChange={(p) => setPersonId(p?.id ?? '')} />
+      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!personId || personId === expense.personId || change.isPending}>Guardar persona</Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
       </div>
     </form>
   )

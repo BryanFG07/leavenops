@@ -301,6 +301,28 @@ describe('expenses', () => {
     expect(body(calls, 'POST /api/cash-movements/mov-1/expense')).toEqual({ categoryId: 'cat-wages', personId: 'per-1' })
   })
 
+  it('changes who an expense is paid to', async () => {
+    let current: object = expense
+    const calls = stubApi({
+      ...base,
+      'GET /api/expenses/exp-1': () => ({ status: 200, body: current }),
+      'PATCH /api/expenses/exp-1': () => {
+        current = { ...expense, personId: 'per-2', payee: 'Ayudante' }
+        return { status: 200, body: current }
+      },
+    })
+
+    renderApp('/gastos/exp-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar persona' }))
+    expect(screen.getByRole('button', { name: 'Guardar persona' })).toBeDisabled()
+    await userEvent.selectOptions(screen.getByLabelText('A quién se paga'), 'per-2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar persona' }))
+
+    expect(body(calls, 'PATCH /api/expenses/exp-1')).toEqual({ personId: 'per-2' })
+    expect(await screen.findByText(/Ayudante/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Guardar persona' })).not.toBeInTheDocument()
+  })
+
   it('keeps the cashier out', async () => {
     stubApi({ 'GET /api/auth/me': () => ({ status: 200, body: cashierUser }) })
 

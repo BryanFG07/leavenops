@@ -90,6 +90,19 @@ export function useAddPayment(id: string) {
   })
 }
 
+// Changes who an expense is paid to (and its "Le debes" with it).
+export function useChangeExpensePerson(id: string) {
+  const invalidate = useInvalidate()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (personId: string) => api<Expense>(`/api/expenses/${id}`, { method: 'PATCH', body: { personId } }),
+    onSuccess: (expense) => {
+      queryClient.setQueryData(expenseKeys.detail(id), expense)
+      invalidate()
+    },
+  })
+}
+
 export function useCancelExpense(id: string) {
   const invalidate = useInvalidate()
   const queryClient = useQueryClient()

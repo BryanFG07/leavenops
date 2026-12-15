@@ -201,7 +201,7 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | `GET /api/people?active=` · `POST` · `PUT /{id}` · `PATCH /{id}/active` | Personas |
 | `GET /api/expenses?from=&to=&categoryId=&personId=&status=&paymentStatus=` | Lista |
 | `POST /api/expenses` | Registra (idempotente); `fromCashRegister` crea el retiro |
-| `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, persona y notas |
+| `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, persona (Cambiar persona en el detalle; el saldo se mueve con ella) y notas |
 | `POST /api/expenses/{id}/payments` | Registra un pago total o parcial; `fromCashRegister` crea el retiro |
 | `GET /api/expenses/balances` | Sueldos pendientes por persona ("Le debes $X") |
 | `GET /api/expenses/week?personId=&date=` | Semana de una persona: días trabajados, pago diario y día de descanso sugerido |

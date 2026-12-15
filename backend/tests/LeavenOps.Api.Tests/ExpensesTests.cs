@@ -309,6 +309,28 @@ public class ExpensesTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Changing_the_person_moves_what_is_owed()
+    {
+        var (admin, _) = await SetupAsync();
+        var first = await PersonAsync(admin, "Panadero");
+        var second = await PersonAsync(admin, "Ayudante");
+        var retired = await PersonAsync(admin, "Antiguo");
+        await admin.PatchAsJsonAsync($"/api/people/{retired}/active", new { isActive = false });
+        var wage = await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: first, description: "Sueldo"));
+
+        var changed = await admin.PatchAsJsonAsync($"/api/expenses/{wage.Id}", new UpdateExpenseRequest(null, second, null));
+        var toInactive = await admin.PatchAsJsonAsync($"/api/expenses/{wage.Id}", new UpdateExpenseRequest(null, retired, null));
+        var updated = await changed.Content.ReadFromJsonAsync<ExpenseResponse>();
+        var balances = await admin.GetFromJsonAsync<List<PayeeBalanceResponse>>("/api/expenses/balances");
+
+        Assert.Equal(second, updated!.PersonId);
+        Assert.StartsWith("Ayudante", updated.Payee);
+        Assert.Equal(["inactive"], (await toInactive.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
+        Assert.DoesNotContain(balances!, b => b.PersonId == first);
+        Assert.Equal(500m, balances!.Single(b => b.PersonId == second).Owed);
+    }
+
+    [Fact]
     public async Task The_people_catalog_keeps_names_unique_and_validates()
     {
         var admin = await factory.LoggedInAdminAsync();
