@@ -71,6 +71,29 @@ describe('cash register', () => {
     expect(body(calls, 'POST /api/cash-sessions/cs-1/movements')).toEqual({ type: 'withdrawal', amount: '80', reason: 'Gas' })
   })
 
+  it('marks only the open form as selected', async () => {
+    stubApi(cashier)
+
+    renderApp('/ventas/caja')
+    const withdrawal = await screen.findByRole('button', { name: 'Registrar retiro' })
+    const deposit = screen.getByRole('button', { name: 'Registrar ingreso' })
+    const close = screen.getByRole('button', { name: 'Hacer corte' })
+    const pressed = () => [withdrawal, deposit, close].map((b) => b.getAttribute('aria-pressed'))
+    expect(pressed()).toEqual(['false', 'false', 'false'])
+
+    await userEvent.click(deposit)
+    expect(pressed()).toEqual(['false', 'true', 'false'])
+    expect(screen.getByRole('heading', { name: 'Registrar ingreso' })).toBeInTheDocument()
+
+    await userEvent.click(close)
+    expect(pressed()).toEqual(['false', 'false', 'true'])
+    expect(screen.queryByRole('heading', { name: 'Registrar ingreso' })).not.toBeInTheDocument()
+
+    await userEvent.click(close)
+    expect(pressed()).toEqual(['false', 'false', 'false'])
+    expect(screen.queryByLabelText('Efectivo contado')).not.toBeInTheDocument()
+  })
+
   it('closes with a blind count, then shows the difference and asks why', async () => {
     const calls = stubApi({
       ...cashier,

@@ -11,10 +11,10 @@ export function PurchaseActions({ purchase }: { purchase: Purchase }) {
   return (
     <section className="rounded-2xl border border-cream-200 bg-white p-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="ghost" onClick={() => setOpen(open === 'correct' ? null : 'correct')}>
+        <Button pressed={open === 'correct'} onClick={() => setOpen(open === 'correct' ? null : 'correct')}>
           Corregir forma de pago o notas
         </Button>
-        <Button variant="ghost" className="text-red-800" onClick={() => setOpen(open === 'cancel' ? null : 'cancel')}>
+        <Button pressed={open === 'cancel'} className="text-red-800" onClick={() => setOpen(open === 'cancel' ? null : 'cancel')}>
           Cancelar compra
         </Button>
       </div>

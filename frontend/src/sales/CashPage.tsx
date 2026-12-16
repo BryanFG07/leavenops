@@ -69,9 +69,16 @@ function OpenRegister({ session, onClosed }: { session: CashSession; onClosed: (
       </section>
 
       <div className="flex flex-wrap gap-2">
-        <Button variant="ghost" onClick={() => setForm('withdrawal')}>Registrar retiro</Button>
-        <Button variant="ghost" onClick={() => setForm('deposit')}>Registrar ingreso</Button>
-        <Button onClick={() => setForm('close')}>Hacer corte</Button>
+        <Button pressed={form === 'withdrawal'} onClick={() => setForm(form === 'withdrawal' ? null : 'withdrawal')}>
+          Registrar retiro
+        </Button>
+        <Button pressed={form === 'deposit'} onClick={() => setForm(form === 'deposit' ? null : 'deposit')}>
+          Registrar ingreso
+        </Button>
+        {/* The close-out is the main action: set apart on the right, never pre-filled as if selected. */}
+        <Button pressed={form === 'close'} className="sm:ml-auto" onClick={() => setForm(form === 'close' ? null : 'close')}>
+          Hacer corte
+        </Button>
       </div>
 
       {(form === 'withdrawal' || form === 'deposit') && (
