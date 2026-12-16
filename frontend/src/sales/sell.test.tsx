@@ -104,8 +104,48 @@ describe('sell', () => {
       payments: [{ method: 'cash', amount: '38.50', received: '100.00', reference: null }],
     })
     expect(body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
-    expect(await screen.findByRole('status')).toHaveTextContent('Venta V-000001 guardada')
-    expect(screen.getByRole('status')).toHaveTextContent('Cambio $61.50')
+    const receipt = await screen.findByRole('region', { name: 'Venta registrada' })
+    expect(receipt).toHaveTextContent('V-000001')
+    expect(within(receipt).getByTestId('receipt-change')).toHaveTextContent('$61.50')
+    expect(screen.queryByRole('button', { name: 'Cobrar' })).not.toBeInTheDocument()
+
+    await userEvent.click(within(receipt).getByRole('button', { name: 'Nueva venta' }))
+    expect(screen.queryByRole('region', { name: 'Venta registrada' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('complementary', { name: 'Ticket' })).getByText('Toca un producto para agregarlo.')).toBeInTheDocument()
+  })
+
+  it('shows the final summary of a mixed wholesale sale with a discount', async () => {
+    const sale = {
+      ...savedSale, isWholesale: true, subtotal: '52', discount: '4', discountReason: 'Pan del día anterior', total: '48',
+      items: [
+        { lineNumber: 1, productId: 'prd-concha', productName: 'Concha', priceType: 'wholesale', unitPrice: '12', quantity: 1, amount: '12' },
+        { lineNumber: 2, productId: 'prd-coffee', productName: 'Americano', priceType: 'retail', unitPrice: '20', quantity: 2, amount: '40' },
+      ],
+      payments: [
+        { method: 'cash', amount: '28', received: '30', change: '2', reference: null },
+        { method: 'transfer', amount: '20', received: null, change: null, reference: 'ABC123' },
+      ],
+    }
+    stubApi({ ...base, 'POST /api/sales': () => ({ status: 201, body: sale }) })
+
+    renderApp('/ventas')
+    await userEvent.click(await screen.findByRole('button', { name: /^Concha/ }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cobrar' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar $14.00' }))
+
+    const receipt = await screen.findByRole('region', { name: 'Venta registrada' })
+    const items = within(receipt).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Concha1 × $12.00$12.00')
+    expect(items[1]).toHaveTextContent('Americano2 × $20.00$40.00')
+    expect(receipt).toHaveTextContent('Mayoreo')
+    expect(receipt).toHaveTextContent('Descuento (Pan del día anterior)−$4.00')
+    expect(within(receipt).getByTestId('receipt-total')).toHaveTextContent('$48.00')
+    expect(receipt).toHaveTextContent('Pago mixto')
+    expect(receipt).toHaveTextContent('Efectivo$28.00')
+    expect(receipt).toHaveTextContent('Transferencia$20.00')
+    expect(receipt).toHaveTextContent('Referencia: ABC123')
+    expect(receipt).toHaveTextContent('Recibido$30.00')
+    expect(within(receipt).getByTestId('receipt-change')).toHaveTextContent('$2.00')
   })
 
   it('uses wholesale prices where they exist when Mayoreo is on', async () => {
@@ -184,7 +224,7 @@ describe('sell', () => {
     const posts = calls.filter((c) => c.key === 'POST /api/sales')
     expect(posts).toHaveLength(2)
     expect(JSON.parse(posts[1].init.body as string).idempotencyKey).toBe(JSON.parse(posts[0].init.body as string).idempotencyKey)
-    expect(await screen.findByRole('status')).toHaveTextContent('Venta V-000001 guardada')
+    expect(await screen.findByRole('region', { name: 'Venta registrada' })).toHaveTextContent('V-000001')
   })
 
   it('lists the sales of the register, cancelled ones struck through', async () => {

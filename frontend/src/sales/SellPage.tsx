@@ -11,6 +11,7 @@ import { fieldError, generalError } from '../lib/messages'
 import { CheckoutSheet } from './CheckoutSheet'
 import { productKeys, useProductCategories, useProducts } from './productsApi'
 import { useCurrentCashSession, useOpenCashSession } from './salesApi'
+import { SaleReceipt } from './SaleReceipt'
 import { SalesTabs } from './SalesTabs'
 import { ticketTotals, type TicketLine } from './ticket'
 import type { Product, Sale } from './types'
@@ -119,17 +120,12 @@ function Register() {
     )
   }
 
-  const change_ = lastSale?.payments.find((p) => p.method === 'cash')?.change
+  // The ticket is already empty; "Nueva venta" goes back to the register.
+  if (lastSale) return <SaleReceipt sale={lastSale} onNewSale={() => setLastSale(null)} />
 
   return (
     <div className="pb-24 md:grid md:grid-cols-[1fr_20rem] md:gap-6 md:pb-0">
       <div>
-        {lastSale && (
-          <p role="status" className="mb-3 rounded-xl bg-green-50 px-4 py-3 text-green-900">
-            Venta {lastSale.folio} guardada · {formatMoney(lastSale.total)}
-            {change_ && Number(change_) > 0 && <> · Cambio <strong>{formatMoney(change_)}</strong></>}
-          </p>
-        )}
 
         <SearchField label="Buscar producto" value={query} onChange={setQuery} className="mb-2" />
 
