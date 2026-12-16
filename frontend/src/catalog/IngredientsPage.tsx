@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../components/Button'
 import { formatDate, formatMoney, unitLabel } from '../lib/format'
+import { SearchField } from '../components/SearchField'
 import { searchKey } from '../lib/search'
 import { PurchasingTabs } from '../purchasing/PurchasingTabs'
 import { useIngredients } from './api'
@@ -21,14 +22,7 @@ export function IngredientsPage() {
       <PurchasingTabs />
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <input
-          type="search"
-          aria-label="Buscar ingrediente"
-          placeholder="Buscar ingrediente…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-xl border border-cream-300 bg-white px-4 py-3 outline-none focus:border-coffee-500"
-        />
+        <SearchField label="Buscar ingrediente" value={search} onChange={setSearch} className="flex-1" />
         <Button onClick={() => setAdding((v) => !v)} variant={adding ? 'ghost' : 'primary'} className="shrink-0">
           {adding ? 'Cerrar' : '+ Nuevo ingrediente'}
         </Button>

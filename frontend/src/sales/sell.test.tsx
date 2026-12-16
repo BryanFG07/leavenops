@@ -55,6 +55,32 @@ describe('sell', () => {
     expect(await screen.findByRole('button', { name: /^Concha/ })).toBeInTheDocument()
   })
 
+  it('searches products in every category ignoring accents and case', async () => {
+    stubApi(base)
+
+    renderApp('/ventas')
+    expect(await screen.findByRole('button', { name: /^Concha/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Americano/ })).not.toBeInTheDocument()
+
+    const search = screen.getByLabelText('Buscar producto')
+    await userEvent.type(search, 'AMÉR')
+    expect(screen.getByRole('button', { name: /^Americano/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Concha/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tab').every((t) => t.getAttribute('aria-selected') === 'false')).toBe(true)
+
+    await userEvent.click(screen.getByRole('button', { name: /^Americano/ }))
+    expect(search).toHaveValue('AMÉR')
+    expect(within(screen.getByRole('complementary', { name: 'Ticket' })).getByText('Americano')).toBeInTheDocument()
+
+    await userEvent.type(search, 'xyz')
+    expect(screen.getByText('Sin resultados')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }))
+    expect(search).toHaveValue('')
+    expect(screen.getByRole('button', { name: /^Concha/ })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Pan dulce' })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('builds the ticket from taps and charges cash with change', async () => {
     const calls = stubApi({ ...base, 'POST /api/sales': () => ({ status: 201, body: savedSale }) })
 

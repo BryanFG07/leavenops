@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
 import { NumberField, SelectField, TextField } from '../components/Field'
+import { SearchField } from '../components/SearchField'
+import { searchKey } from '../lib/search'
 import { decimalInput, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import {
@@ -23,6 +25,9 @@ export function ProductsPage() {
   const categories = useProductCategories()
   const products = useProducts()
   const [adding, setAdding] = useState<'product' | 'category' | null>(null)
+  const [query, setQuery] = useState('')
+  const key = searchKey(query)
+  const shown = (products.data ?? []).filter((p) => !key || searchKey(p.name).includes(key))
 
   return (
     <div>
@@ -53,11 +58,15 @@ export function ProductsPage() {
       )}
 
       {categories.isPending && <p className="mt-4 text-coffee-600">Cargando…</p>}
+      {(products.data?.length ?? 0) > 0 && <SearchField label="Buscar producto" value={query} onChange={setQuery} className="mt-4" />}
+      {key && shown.length === 0 && <p className="mt-4 text-coffee-600">Sin resultados</p>}
       <div className="mt-4 space-y-4">
-        {categories.data?.map((category) => (
-          <CategorySection key={category.id} category={category} categories={categories.data}
-            products={(products.data ?? []).filter((p) => p.categoryId === category.id)} />
-        ))}
+        {categories.data
+          ?.filter((category) => !key || shown.some((p) => p.categoryId === category.id))
+          .map((category) => (
+            <CategorySection key={category.id} category={category} categories={categories.data}
+              products={shown.filter((p) => p.categoryId === category.id)} />
+          ))}
       </div>
     </div>
   )

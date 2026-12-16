@@ -30,6 +30,20 @@ describe('products', () => {
     expect(within(screen.getByText('Oreja').closest('button')!).getByText('Sin mayoreo')).toBeInTheDocument()
   })
 
+  it('filters products by name', async () => {
+    stubApi(base)
+
+    renderApp('/ventas/productos')
+    await screen.findByText('Concha')
+    await userEvent.type(screen.getByLabelText('Buscar producto'), 'ore')
+    expect(screen.getByText('Oreja')).toBeInTheDocument()
+    expect(screen.queryByText('Concha')).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Buscar producto'), 'zz')
+    expect(screen.getByText('Sin resultados')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Pan dulce' })).not.toBeInTheDocument()
+  })
+
   it('creates a product with an optional wholesale price, accepting a decimal comma', async () => {
     const calls = stubApi({ ...base, 'POST /api/products': () => ({ status: 201, body: concha }) })
 

@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { Button } from '../components/Button'
 import { NumberField } from '../components/Field'
+import { SearchField } from '../components/SearchField'
+import { searchKey } from '../lib/search'
 import { businessToday } from '../lib/businessDate'
 import { decimalInput, formatDate, formatMoney } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
@@ -67,13 +69,18 @@ function Register() {
   const [lines, setLines] = useState<TicketLine[]>([])
   const [wholesale, setWholesale] = useState(false)
   const [categoryId, setCategoryId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const [checkingOut, setCheckingOut] = useState(false)
   const [lastSale, setLastSale] = useState<Sale | null>(null)
 
   const sellable = useMemo(() => (products.data ?? []).filter((p) => p.isActive), [products.data])
   const tabs = (categories.data ?? []).filter((c) => c.isActive && sellable.some((p) => p.categoryId === c.id))
-  const activeTab = tabs.find((c) => c.id === categoryId) ?? tabs[0]
-  const visible = sellable.filter((p) => p.categoryId === activeTab?.id)
+  // While there is search text, results come from every category and no tab is selected.
+  const key = searchKey(query)
+  const activeTab = key ? undefined : (tabs.find((c) => c.id === categoryId) ?? tabs[0])
+  const visible = key
+    ? sellable.filter((p) => searchKey(p.name).includes(key))
+    : sellable.filter((p) => p.categoryId === activeTab?.id)
   // Lines always use the latest product data, so a price changed by the admin reaches the ticket.
   const current = lines.map((l) => ({ ...l, product: sellable.find((p) => p.id === l.product.id) ?? l.product }))
   const totals = ticketTotals(current, wholesale)
@@ -124,9 +131,11 @@ function Register() {
           </p>
         )}
 
+        <SearchField label="Buscar producto" value={query} onChange={setQuery} className="mb-2" />
+
         <div role="tablist" aria-label="Categorías" className="flex gap-2 overflow-x-auto pb-2">
           {tabs.map((c) => (
-            <button key={c.id} role="tab" aria-selected={c.id === activeTab?.id} onClick={() => setCategoryId(c.id)}
+            <button key={c.id} role="tab" aria-selected={c.id === activeTab?.id} onClick={() => { setQuery(''); setCategoryId(c.id) }}
               className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
                 c.id === activeTab?.id ? 'bg-coffee-800 text-cream-50' : 'bg-cream-100 text-coffee-700'
               }`}>
@@ -135,6 +144,7 @@ function Register() {
           ))}
         </div>
 
+        {key && visible.length === 0 && <p className="mt-2 text-coffee-600">Sin resultados</p>}
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {visible.map((p) => {
             const quantity = lines.find((l) => l.product.id === p.id)?.quantity
