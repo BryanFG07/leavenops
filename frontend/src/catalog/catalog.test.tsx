@@ -1,7 +1,7 @@
 import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
-import { adminUser, flour, sesame, supplier, units } from '../test/fixtures'
+import { adminUser, flour, flourSack, sesame, supplier, units } from '../test/fixtures'
 import { renderApp, stubApi } from '../test/renderApp'
 
 afterEach(cleanup)
@@ -48,6 +48,37 @@ describe('ingredients', () => {
       minStock: null,
       notes: '',
     })
+  })
+
+  it('adds a presentation and leaves the form clean, without errors', async () => {
+    const saved = { ...flourSack, id: 'pkg-new', name: 'Bulto 25 kg', brand: 'Molino A' }
+    let packages = [flourSack]
+    const calls = stubApi({
+      ...base,
+      'GET /api/ingredients/ing-flour': () => ({ status: 200, body: flour }),
+      'GET /api/packages?*': () => ({ status: 200, body: packages }),
+      'GET /api/ingredients/ing-flour/price-history': () => ({ status: 200, body: [] }),
+      'POST /api/packages': () => {
+        packages = [flourSack, saved]
+        return { status: 201, body: saved }
+      },
+    })
+
+    renderApp('/compras/ingredientes/ing-flour')
+    const name = await screen.findByLabelText('Nombre', { selector: '#package-name' })
+    await userEvent.type(name, 'Bulto 25 kg')
+    await userEvent.type(screen.getByLabelText('Marca (opcional)'), 'Molino A')
+    await userEvent.type(screen.getByLabelText('Contenido'), '25')
+    await userEvent.click(screen.getByRole('button', { name: '+ Agregar presentación' }))
+
+    expect(JSON.parse(calls.find((c) => c.key === 'POST /api/packages')!.init.body as string))
+      .toMatchObject({ ingredientId: 'ing-flour', name: 'Bulto 25 kg', brand: 'Molino A', size: '25' })
+    // The size is not repeated when the name already says it.
+    expect(await screen.findByText('Bulto 25 kg · Molino A')).toBeInTheDocument()
+    expect(screen.getByText('Costal · 25 kg · Selecta')).toBeInTheDocument()
+    expect(name).toHaveValue('')
+    expect(screen.getByLabelText('Contenido')).toHaveValue('')
+    expect(screen.queryByText('Este campo es obligatorio.')).not.toBeInTheDocument()
   })
 
   it('shows the Spanish message for a duplicate name', async () => {

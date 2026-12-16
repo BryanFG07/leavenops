@@ -1,4 +1,5 @@
 import { usePackages } from '../catalog/api'
+import { packageLabel } from '../catalog/packageLabel'
 import type { Ingredient, Package, Unit } from '../catalog/types'
 import { NumberField, SelectField, TextField } from '../components/Field'
 import { formatMoney, formatQuantity, unitLabel } from '../lib/format'
@@ -78,7 +79,7 @@ export function LineEditor({
                   className={`rounded-full border px-3 py-1.5 text-sm ${
                     line.packageId === pkg.id ? 'border-coffee-800 bg-coffee-800 text-cream-50' : 'border-cream-300 bg-white text-coffee-800'
                   }`}>
-                  {pkg.isBulk ? `A granel${pkg.brand ? ` ${pkg.brand}` : ''}` : `${pkg.name} ${formatQuantity(pkg.size, pkg.unitCode)}${pkg.brand ? ` ${pkg.brand}` : ''}`}
+                  {packageLabel(pkg)}
                 </button>
               ))}
             </div>

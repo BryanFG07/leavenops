@@ -8,6 +8,7 @@ import { PriceHistory } from '../purchasing/PriceHistory'
 import { PurchasingTabs } from '../purchasing/PurchasingTabs'
 import { useCreatePackage, useIngredient, usePackages, useSetActive, useUnits } from './api'
 import { IngredientForm } from './IngredientForm'
+import { packageLabel } from './packageLabel'
 import { categoryLabels, type Ingredient } from './types'
 
 export function IngredientDetailPage() {
@@ -104,10 +105,7 @@ function PackagesSection({ ingredient }: { ingredient: Ingredient }) {
         {packages.data?.length === 0 && <li className="py-2 text-sm text-coffee-600">Sin presentaciones guardadas.</li>}
         {packages.data?.map((p) => (
           <li key={p.id} className="flex items-center justify-between gap-3 py-2">
-            <span>
-              {p.isBulk ? 'A granel' : `${p.name} ${formatQuantity(p.size, p.unitCode)}`}
-              {p.brand && <span className="text-coffee-600"> · {p.brand}</span>}
-            </span>
+            <span>{packageLabel(p)}</span>
             <button className="text-sm text-coffee-600 underline-offset-4 hover:underline"
               onClick={() => deactivate.mutate({ id: p.id, isActive: false })}>
               Quitar

@@ -20,8 +20,20 @@ function useFieldCheck<T extends HTMLInputElement | HTMLSelectElement>(value: un
   const [touched, setTouched] = useState(false)
   const [message, setMessage] = useState<string>()
 
+  const previous = useRef(value)
+
   useEffect(() => {
-    if (touched && ref.current) setMessage(validityMessage(ref.current))
+    const changed = previous.current !== value
+    previous.current = value
+    if (!touched || !ref.current) return
+    // A form cleared by code after saving (field emptied while not focused) starts fresh, without errors.
+    // Emptying it by hand keeps the focus, so the "required" message still shows.
+    if (changed && (value === '' || value == null) && document.activeElement !== ref.current) {
+      setTouched(false)
+      setMessage(undefined)
+      return
+    }
+    setMessage(validityMessage(ref.current))
   }, [touched, value])
 
   function setRef(el: T | null) {

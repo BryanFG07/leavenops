@@ -42,7 +42,7 @@ const catalog = {
 async function addFlourWithSack() {
   await userEvent.type(await screen.findByLabelText('Ingrediente'), 'har')
   await userEvent.click(screen.getByRole('button', { name: 'Harina de trigo' }))
-  await userEvent.click(await screen.findByRole('button', { name: 'Costal 25 kg Selecta' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Costal · 25 kg · Selecta' }))
 }
 
 describe('new purchase', () => {
