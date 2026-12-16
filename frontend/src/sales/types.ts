@@ -16,6 +16,9 @@ export interface Product {
   wholesalePrice: string | null
   sortOrder: number
   isActive: boolean
+  // "Lleva existencia": finished bread kept as available stock (E5). May be negative.
+  tracksStock: boolean
+  currentStock: number
 }
 
 export interface PriceHistoryEntry {

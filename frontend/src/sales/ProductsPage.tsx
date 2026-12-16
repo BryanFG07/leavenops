@@ -12,6 +12,7 @@ import {
   useProducts,
   useSaveCategory,
   useSetActive,
+  useSetStockTracking,
   useSetCategoryPrice,
   useSetProductPrice,
   useUpdateProduct,
@@ -131,6 +132,7 @@ function ProductEditor({ product, categories }: { product: Product; categories: 
   const update = useUpdateProduct()
   const setPrice = useSetProductPrice()
   const setActive = useSetActive('products')
+  const setTracking = useSetStockTracking()
   const history = usePriceHistory(product.id)
   const [form, setForm] = useState({ name: product.name, categoryId: product.categoryId })
   const [prices, setPrices] = useState({ retail: '', wholesale: '' })
@@ -174,6 +176,19 @@ function ProductEditor({ product, categories }: { product: Product; categories: 
         </form>
       </div>
       {fieldError(setPrice.error, 'price') && <p className="text-sm text-red-800">{fieldError(setPrice.error, 'price')}</p>}
+
+      <label className="flex items-start gap-3 text-sm text-coffee-800">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 accent-coffee-800" checked={product.tracksStock}
+          disabled={setTracking.isPending}
+          onChange={(e) => setTracking.mutate({ id: product.id, tracksStock: e.target.checked })} />
+        <span>
+          <span className="block font-medium">Lleva existencia</span>
+          <span className="block text-coffee-500">
+            Se registra lo que se produce y la merma; cada venta descuenta piezas.
+            {product.tracksStock && ` Disponibles: ${product.currentStock}.`}
+          </span>
+        </span>
+      </label>
 
       <div className="flex flex-wrap gap-3 text-sm">
         {product.wholesalePrice && (

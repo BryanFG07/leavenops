@@ -88,4 +88,21 @@ describe('products', () => {
     const body = JSON.parse(calls.find((c) => c.key === 'POST /api/product-categories/cat-sweet/price')!.init.body as string)
     expect(body).toEqual({ type: 'retail', price: '15' })
   })
+
+  it('turns on "Lleva existencia" for a product', async () => {
+    const calls = stubApi({
+      ...base,
+      'GET /api/products/prd-concha/price-history': () => ({ status: 200, body: [] }),
+      'PATCH /api/products/prd-concha/stock-tracking': () => ({ status: 200, body: { ...concha, tracksStock: true } }),
+    })
+
+    renderApp('/ventas/productos')
+    await userEvent.click((await screen.findByText('Concha')).closest('button')!)
+    const checkbox = screen.getByRole('checkbox', { name: /Lleva existencia/ })
+    expect(checkbox).not.toBeChecked()
+    await userEvent.click(checkbox)
+
+    const body = JSON.parse(calls.find((c) => c.key === 'PATCH /api/products/prd-concha/stock-tracking')!.init.body as string)
+    expect(body).toEqual({ tracksStock: true })
+  })
 })

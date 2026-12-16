@@ -15,6 +15,7 @@ import { IngredientStockPage } from './inventory/IngredientStockPage'
 import { NewCountPage } from './inventory/NewCountPage'
 import { StockPage } from './inventory/StockPage'
 import { CashPage } from './sales/CashPage'
+import { ProductionPage } from './production/ProductionPage'
 import { ProductsPage } from './sales/ProductsPage'
 import { CashSessionDetailPage, ReportsPage } from './sales/ReportsPage'
 import { SellPage } from './sales/SellPage'
@@ -45,6 +46,7 @@ export const routes = [
           { path: 'hoy', element: <TodaySalesPage /> },
           { path: 'hoy/:id', element: <SaleDetailPage /> },
           { path: 'caja', element: <CashPage /> },
+          { path: 'produccion', element: <ProductionPage /> },
           { path: 'productos', element: <RequireAuth role="admin"><ProductsPage /></RequireAuth> },
         ],
       },

@@ -75,6 +75,15 @@ export function useSetCategoryPrice() {
   })
 }
 
+export function useSetStockTracking() {
+  const invalidate = useInvalidateProducts()
+  return useMutation({
+    mutationFn: ({ id, tracksStock }: { id: string; tracksStock: boolean }) =>
+      api<unknown>(`/api/products/${id}/stock-tracking`, { method: 'PATCH', body: { tracksStock } }),
+    onSuccess: invalidate,
+  })
+}
+
 export function useSetActive(resource: 'products' | 'product-categories') {
   const invalidate = useInvalidateProducts()
   return useMutation({

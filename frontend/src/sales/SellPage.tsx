@@ -105,6 +105,8 @@ function Register() {
   }
 
   function done(sale: Sale) {
+    // The sale took pieces of the products that track stock.
+    queryClient.invalidateQueries({ queryKey: productKeys.products })
     setLastSale(sale)
     setLines([])
     setWholesale(false)
@@ -145,11 +147,20 @@ function Register() {
           {visible.map((p) => {
             const quantity = lines.find((l) => l.product.id === p.id)?.quantity
             const price = wholesale && p.wholesalePrice ? p.wholesalePrice : p.price
+            // Pieces left after this ticket. Only a warning: selling never blocks (P1).
+            const left = p.currentStock - (quantity ?? 0)
             return (
               <button key={p.id} onClick={() => add(p)}
                 className="relative flex min-h-24 flex-col justify-between rounded-2xl border border-cream-200 bg-white p-3 text-left shadow-sm active:bg-cream-100">
                 <span className="font-semibold text-coffee-800">{p.name}</span>
                 <span className="text-coffee-600">{formatMoney(price)}</span>
+                {p.tracksStock && (
+                  <span className={`mt-1 self-start rounded px-1.5 text-xs font-semibold ${
+                    left <= 0 ? 'bg-amber-100 text-amber-900' : 'bg-cream-100 text-coffee-700'
+                  }`}>
+                    quedan {left}
+                  </span>
+                )}
                 {quantity && (
                   <span aria-label={`${quantity} en el ticket`}
                     className="absolute top-2 right-2 rounded-full bg-coffee-800 px-2 text-sm font-bold text-cream-50">
@@ -172,6 +183,11 @@ function Register() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-coffee-800">{l.product.name}</p>
                   <p className="text-sm text-coffee-500">{formatMoney(l.unitCents / 100)} c/u</p>
+                  {l.product.tracksStock && l.quantity > l.product.currentStock && (
+                    <p role="status" className="text-sm text-amber-800">
+                      {l.product.currentStock <= 0 ? 'Sin piezas registradas' : `Solo hay ${l.product.currentStock} registradas`}; se vende igual.
+                    </p>
+                  )}
                 </div>
                 <button aria-label={`Quitar uno de ${l.product.name}`} onClick={() => change(l.product.id, -1)}
                   className="h-10 w-10 rounded-full bg-cream-100 text-xl text-coffee-800">−</button>

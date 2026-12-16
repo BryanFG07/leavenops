@@ -250,4 +250,31 @@ describe('sell', () => {
     expect(screen.getByText('Mayoreo')).toBeInTheDocument()
     expect(screen.getByText('Cancelada')).toBeInTheDocument()
   })
+
+  it('shows the pieces left of products that track stock and only warns when selling past them', async () => {
+    stubApi({
+      ...base,
+      'GET /api/products': () => ({
+        status: 200,
+        body: [{ ...concha, tracksStock: true, currentStock: 1 }, { ...oreja, tracksStock: true, currentStock: 0 }, coffee],
+      }),
+    })
+
+    renderApp('/ventas')
+    const conchaCard = (await screen.findByText('Concha')).closest('button')!
+    expect(within(conchaCard).getByText('quedan 1')).not.toHaveClass('bg-amber-100')
+    expect(within(screen.getByText('Oreja').closest('button')!).getByText('quedan 0')).toHaveClass('bg-amber-100')
+
+    await userEvent.click(conchaCard)
+    expect(within(conchaCard).getByText('quedan 0')).toHaveClass('bg-amber-100')
+    expect(screen.queryByText(/se vende igual/)).not.toBeInTheDocument()
+
+    await userEvent.click(conchaCard)
+    const ticket = within(screen.getByRole('complementary', { name: 'Ticket' }))
+    expect(ticket.getByText('Solo hay 1 registradas; se vende igual.')).toBeInTheDocument()
+    expect(within(conchaCard).getByText('quedan -1')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Cobrar' })[0]).toBeEnabled()
+    await userEvent.click(screen.getByRole('tab', { name: 'Café' }))
+    expect(screen.getByText('Americano').closest('button')!.textContent).not.toMatch(/quedan/)
+  })
 })

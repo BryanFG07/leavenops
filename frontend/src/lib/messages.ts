@@ -69,6 +69,8 @@ const errorMessages: Record<string, string> = {
   invalid_day: 'Elige un día del 1 al 28.',
   invalid_weekday: 'Elige un día de la semana.',
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
+  not_tracked: 'Este producto no lleva existencia.',
+  invalid_reason: 'Elige el motivo.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {

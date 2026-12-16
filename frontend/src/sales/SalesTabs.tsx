@@ -5,6 +5,7 @@ const tabs = [
   { to: '/ventas', label: 'Vender', end: true, adminOnly: false },
   { to: '/ventas/hoy', label: 'Ventas de hoy', end: false, adminOnly: false },
   { to: '/ventas/caja', label: 'Caja', end: false, adminOnly: false },
+  { to: '/ventas/produccion', label: 'Producción', end: false, adminOnly: false },
   { to: '/ventas/productos', label: 'Productos', end: false, adminOnly: true },
 ]
 
