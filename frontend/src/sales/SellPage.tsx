@@ -201,9 +201,12 @@ function Register() {
             </span>
             <span className="text-xl font-bold text-coffee-800">{formatMoney(totals.subtotalCents / 100)}</span>
           </div>
-          <Button className="mt-3 hidden w-full md:flex" disabled={lines.length === 0} onClick={() => setCheckingOut(true)}>
-            Cobrar
-          </Button>
+          {/* Desktop only. The wrapper hides it: Button's own inline-flex would override a "hidden" class. */}
+          <div className="mt-3 hidden md:block" data-testid="desktop-checkout">
+            <Button className="w-full" disabled={lines.length === 0} onClick={() => setCheckingOut(true)}>
+              Cobrar
+            </Button>
+          </div>
         </div>
       </aside>
 

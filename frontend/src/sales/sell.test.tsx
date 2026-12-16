@@ -277,4 +277,17 @@ describe('sell', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Café' }))
     expect(screen.getByText('Americano').closest('button')!.textContent).not.toMatch(/quedan/)
   })
+
+  // jsdom applies no CSS, so this pins the classes: a "hidden" on the button itself loses to its inline-flex.
+  it('shows one Cobrar per screen size: the ticket one only on desktop, the bar one only on mobile', async () => {
+    stubApi(base)
+
+    renderApp('/ventas')
+    await screen.findByText('Concha')
+
+    const [desktop, mobile] = screen.getAllByRole('button', { name: 'Cobrar' })
+    expect(desktop.closest('[data-testid="desktop-checkout"]')).toHaveClass('hidden', 'md:block')
+    expect(desktop).not.toHaveClass('hidden')
+    expect(mobile.closest('.md\\:hidden')).not.toBeNull()
+  })
 })
