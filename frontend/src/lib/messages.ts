@@ -10,6 +10,7 @@ const errorMessages: Record<string, string> = {
   invalid_email: 'Escribe un correo válido.',
   invalid_role: 'Elige un rol.',
   name_taken: 'Ya existe un registro con ese nombre.',
+  rest_day_exists: 'Esa semana ya tiene su día de descanso.',
   invalid_category: 'Elige una categoría.',
   invalid_base_unit: 'Elige kg, L o pieza.',
   base_unit_locked: 'No se puede cambiar la unidad: ya tiene presentaciones o compras.',

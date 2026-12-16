@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import type { Expense, ExpenseCategory, ExpenseCategoryType, ExpenseKind, ExpenseSummary, PayeeBalance, PayeeWeek, PaymentInput } from './types'
+import type { Expense, ExpenseCategory, ExpenseCategoryType, ExpenseKind, ExpenseSummary, PayeeBalance, PayeeWeeks, PaymentInput } from './types'
 
 export const expenseKeys = {
   all: ['expenses'] as const,
@@ -9,7 +9,7 @@ export const expenseKeys = {
   detail: (id: string) => ['expenses', 'detail', id] as const,
   pending: (from: string, to: string) => ['expenses', 'pending', from, to] as const,
   balances: ['expenses', 'balances'] as const,
-  week: (personId: string) => ['expenses', 'week', personId] as const,
+  weeks: (personId: string) => ['expenses', 'weeks', personId] as const,
 }
 
 export function useExpenseCategories() {
@@ -42,10 +42,10 @@ export function useBalances() {
   return useQuery({ queryKey: expenseKeys.balances, queryFn: () => api<PayeeBalance[]>('/api/expenses/balances') })
 }
 
-export function usePayeeWeek(personId: string) {
+export function usePayeeWeeks(personId: string) {
   return useQuery({
-    queryKey: expenseKeys.week(personId),
-    queryFn: () => api<PayeeWeek>(`/api/expenses/week?personId=${personId}`),
+    queryKey: expenseKeys.weeks(personId),
+    queryFn: () => api<PayeeWeeks>(`/api/expenses/weeks?personId=${personId}`),
   })
 }
 

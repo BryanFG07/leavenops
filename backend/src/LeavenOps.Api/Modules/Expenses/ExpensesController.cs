@@ -49,6 +49,17 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
         if (!ExpenseKind.IsValid(kind)) ModelState.AddModelError("kind", "invalid_type");
         // Wages (and rest days) always name the person paid.
         var person = await FindPersonAsync(request.PersonId, required: kind == ExpenseKind.RestDay || category?.IsWages == true);
+        // One rest day per person and week.
+        if (kind == ExpenseKind.RestDay && person is not null)
+        {
+            var weekStart = WeekStartOf(incurredOn);
+            var weekEnd = weekStart.AddDays(6);
+            if (await db.Expenses.AnyAsync(e => e.PersonId == person.Id && e.Kind == ExpenseKind.RestDay
+                && e.Status == ExpenseStatus.Confirmed && e.IncurredOn >= weekStart && e.IncurredOn <= weekEnd))
+            {
+                ModelState.AddModelError("kind", "rest_day_exists");
+            }
+        }
         if (request.SupplierId is not null && !await db.Suppliers.AnyAsync(s => s.Id == request.SupplierId))
         {
             ModelState.AddModelError("supplierId", "not_found");
@@ -266,40 +277,50 @@ public class ExpensesController(AppDbContext db, BusinessClock clock) : Controll
             .ToList();
     }
 
-    // GET /api/expenses/week?personId=&date=
-    // A person's week of wages (Monday to Sunday) and the suggested rest day: daily pay × days
-    // worked ÷ 6. The daily pay is the person's usual one, or else their latest wage that week.
-    [HttpGet("week")]
-    public async Task<ActionResult<PayeeWeekResponse>> Week(Guid? personId, DateOnly? date)
+    // GET /api/expenses/weeks?personId=
+    // The weeks (Monday to Sunday) with unpaid wages and no rest day yet, each with its suggested rest
+    // day: daily pay × days worked ÷ 6. The daily pay is the person's usual one, or else their latest
+    // wage that week. Payments do not change it: every worked day counts, paid or not.
+    [HttpGet("weeks")]
+    public async Task<ActionResult<PayeeWeeksResponse>> Weeks(Guid? personId)
     {
         var person = await FindPersonAsync(personId, required: true, mustBeActive: false);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         var key = person!.Id;
-        // Without a date, the week being paid is the one of the latest pending work day, so paying on
-        // Monday still shows last week.
-        var latestPending = await Owed().Where(e => e.PersonId == key && e.Kind == ExpenseKind.Regular)
-            .MaxAsync(e => (DateOnly?)e.IncurredOn);
-        var day = date ?? latestPending ?? clock.Today;
-        var start = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
-        var end = start.AddDays(6);
+        var today = clock.Today;
 
-        var week = await db.Expenses.AsNoTracking()
-            .Where(e => e.PersonId == key && e.CategoryId == ExpenseCategory.WagesId && e.Status == ExpenseStatus.Confirmed
-                && e.IncurredOn >= start && e.IncurredOn <= end)
-            .Select(e => new { e.Kind, e.IncurredOn, e.Amount, e.Number })
-            .ToListAsync();
-        var worked = week.Where(e => e.Kind == ExpenseKind.Regular).ToList();
-        var daysWorked = worked.Select(e => e.IncurredOn).Distinct().Count();
-        decimal? dailyRate = person.DailyRate
-            ?? (worked.Count == 0 ? null : worked.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number).First().Amount);
-        decimal? suggested = dailyRate is null || daysWorked == 0
-            ? null
-            : Math.Round(dailyRate.Value * daysWorked / WorkDaysPerWeek, 2, MidpointRounding.AwayFromZero);
         var owed = await Owed().Where(e => e.PersonId == key).SumAsync(e => (decimal?)(e.Amount - e.PaidAmount)) ?? 0m;
-
-        return new PayeeWeekResponse(person.Id, person.Name, start, end, daysWorked, dailyRate, suggested,
-            week.Any(e => e.Kind == ExpenseKind.RestDay), owed);
+        var pendingDays = await Owed().Where(e => e.PersonId == key && e.Kind == ExpenseKind.Regular)
+            .Select(e => e.IncurredOn).Distinct().ToListAsync();
+        var starts = pendingDays.Select(WeekStartOf).Distinct().Order().ToList();
+        var weeks = new List<RestDayWeekResponse>();
+        if (starts.Count > 0)
+        {
+            var from = starts[0];
+            var to = starts[^1].AddDays(6);
+            var rows = await db.Expenses.AsNoTracking()
+                .Where(e => e.PersonId == key && e.CategoryId == ExpenseCategory.WagesId && e.Status == ExpenseStatus.Confirmed
+                    && e.IncurredOn >= from && e.IncurredOn <= to)
+                .Select(e => new { e.Kind, e.IncurredOn, e.Amount, e.Number })
+                .ToListAsync();
+            foreach (var start in starts)
+            {
+                var weekEnd = start.AddDays(6);
+                var week = rows.Where(e => e.IncurredOn >= start && e.IncurredOn <= weekEnd).ToList();
+                if (week.Any(e => e.Kind == ExpenseKind.RestDay)) continue;
+                var worked = week.Where(e => e.Kind == ExpenseKind.Regular).ToList();
+                var daysWorked = worked.Select(e => e.IncurredOn).Distinct().Count();
+                decimal? dailyRate = person.DailyRate
+                    ?? worked.OrderByDescending(e => e.IncurredOn).ThenByDescending(e => e.Number).First().Amount;
+                var suggested = Math.Round(dailyRate.Value * daysWorked / WorkDaysPerWeek, 2, MidpointRounding.AwayFromZero);
+                weeks.Add(new RestDayWeekResponse(start, weekEnd, daysWorked, dailyRate, suggested, today < weekEnd));
+            }
+        }
+        return new PayeeWeeksResponse(person.Id, person.Name, owed, weeks);
     }
+
+    // Monday of the date's week.
+    public static DateOnly WeekStartOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
     // POST /api/expenses/pay-balance
     // Pays the unpaid wages of a payee, oldest first, with one register withdrawal ("Pagar semana").

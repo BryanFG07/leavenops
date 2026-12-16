@@ -163,25 +163,53 @@ public class ExpensesTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task The_week_suggests_a_proportional_rest_day()
+    public async Task Each_pending_week_suggests_its_own_rest_day()
     {
         var (admin, _) = await SetupAsync();
-        var categoryId = ExpenseCategory.WagesId;
+        var wages = ExpenseCategory.WagesId;
         var baker = await PersonAsync(admin);
-        var monday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7)).AddDays(-7);
-        for (var day = 0; day < 5; day++)
-        {
-            await RecordAsync(admin, Expense(categoryId, 500m, person: baker, on: monday.AddDays(day), description: "Sueldo"));
-        }
+        var thisWeek = ExpensesController.WeekStartOf(Today);
+        var restDone = thisWeek.AddDays(-28);
+        var paidUp = thisWeek.AddDays(-21);
+        var older = thisWeek.AddDays(-14);
+        var newer = thisWeek.AddDays(-7);
+        // A week that already has its rest day, and a week paid in full: neither is offered.
+        await RecordAsync(admin, Expense(wages, 500m, person: baker, on: restDone, description: "Sueldo"));
+        await RecordAsync(admin, Expense(wages, 83.33m, person: baker, on: restDone.AddDays(6), kind: ExpenseKind.RestDay, description: "Descanso"));
+        await RecordAsync(admin, Expense(wages, 500m, Paid(), person: baker, on: paidUp, description: "Sueldo"));
+        // Two unpaid weeks: 6 days and 5 days. A partial payment does not change their rest days.
+        for (var day = 0; day < 6; day++) await RecordAsync(admin, Expense(wages, 500m, person: baker, on: older.AddDays(day), description: "Sueldo"));
+        for (var day = 0; day < 5; day++) await RecordAsync(admin, Expense(wages, 500m, person: baker, on: newer.AddDays(day), description: "Sueldo"));
+        await RecordAsync(admin, Expense(wages, 500m, person: baker, on: Today, description: "Sueldo"));
+        await admin.PostAsJsonAsync("/api/expenses/pay-balance",
+            new PayBalanceRequest(Guid.NewGuid(), baker, 700m, null, ExpensePaymentMethod.Cash, false));
 
-        var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={baker}&date={monday.AddDays(6):yyyy-MM-dd}");
+        var result = await admin.GetFromJsonAsync<PayeeWeeksResponse>($"/api/expenses/weeks?personId={baker}");
 
-        // Without a date (paying on a later day), it is the week of the latest pending work day.
-        var undated = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={baker}");
+        // Owed: 500 + 83.33 (week with rest day) + 12 days × 500, minus the 700 paid oldest first.
+        Assert.Equal(500m + 83.33m + 6000m - 700m, result!.Owed);
+        Assert.Equal(
+            [
+                (older, 6, (decimal?)500m, false),
+                (newer, 5, (decimal?)416.67m, false),
+                (thisWeek, 1, (decimal?)83.33m, Today < thisWeek.AddDays(6)),
+            ],
+            result.Weeks.Select(w => (w.WeekStart, w.DaysWorked, w.SuggestedRestDay, w.InProgress)));
+    }
 
-        Assert.Equal((monday, monday.AddDays(6), 5, (decimal?)500m, (decimal?)416.67m, false, 2500m),
-            (week!.WeekStart, week.WeekEnd, week.DaysWorked, week.DailyRate, week.SuggestedRestDay, week.HasRestDay, week.Owed));
-        Assert.Equal((monday, 5), (undated!.WeekStart, undated.DaysWorked));
+    [Fact]
+    public async Task A_week_takes_one_rest_day()
+    {
+        var (admin, _) = await SetupAsync();
+        var baker = await PersonAsync(admin);
+        var monday = ExpensesController.WeekStartOf(Today).AddDays(-7);
+        await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: baker, on: monday, description: "Sueldo"));
+        await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 83.33m, person: baker, on: monday.AddDays(6), kind: ExpenseKind.RestDay, description: "Descanso"));
+
+        var second = await admin.PostAsJsonAsync("/api/expenses",
+            Expense(ExpenseCategory.WagesId, 83.33m, person: baker, on: monday.AddDays(5), kind: ExpenseKind.RestDay, description: "Descanso"));
+
+        Assert.Equal(["rest_day_exists"], (await second.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["kind"]);
     }
 
     [Fact]
@@ -195,7 +223,7 @@ public class ExpensesTests(ApiFactory factory)
         await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: baker, description: "Sueldo"));
 
         var balances = await admin.GetFromJsonAsync<List<PayeeBalanceResponse>>("/api/expenses/balances");
-        var supplierWeek = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={supplier}");
+        var supplierWeek = await admin.GetFromJsonAsync<PayeeWeeksResponse>($"/api/expenses/weeks?personId={supplier}");
         var paySupplier = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
             new PayBalanceRequest(Guid.NewGuid(), supplier, null, null, ExpensePaymentMethod.Cash, false));
         var payBaker = await admin.PostAsJsonAsync("/api/expenses/pay-balance",
@@ -206,7 +234,7 @@ public class ExpensesTests(ApiFactory factory)
 
         Assert.DoesNotContain(balances!, b => b.PersonId == supplier);
         Assert.Equal((500m, 1), balances!.Where(b => b.PersonId == baker).Select(b => (b.Owed, b.PendingCount)).Single());
-        Assert.Equal((0, 0m), (supplierWeek!.DaysWorked, supplierWeek.Owed));
+        Assert.Equal((0, 0m), (supplierWeek!.Weeks.Count, supplierWeek.Owed));
         Assert.Equal("nothing_owed", (await paySupplier.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
         Assert.Equal(500m, (await payBaker.Content.ReadFromJsonAsync<PayBalanceResponse>())!.Paid);
         // The baker's non-wage expense stays pending, to be paid on its own.
@@ -300,12 +328,12 @@ public class ExpensesTests(ApiFactory factory)
         {
             await RecordAsync(admin, Expense(ExpenseCategory.WagesId, 500m, person: baker, on: monday.AddDays(day), description: "Sueldo"));
         }
-        var week = await admin.GetFromJsonAsync<PayeeWeekResponse>($"/api/expenses/week?personId={baker}&date={monday:yyyy-MM-dd}");
+        var week = (await admin.GetFromJsonAsync<PayeeWeeksResponse>($"/api/expenses/weeks?personId={baker}"))!.Weeks.Single();
 
         Assert.Equal(["required"], (await withoutPerson.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
         Assert.Equal(["inactive"], (await withInactive.Content.ReadFromJsonAsync<ValidationBody>())!.Errors["personId"]);
         // The person's usual daily pay (480) wins over the amounts recorded: 480 × 3 ÷ 6.
-        Assert.Equal(((decimal?)480m, (decimal?)240m), (week!.DailyRate, week.SuggestedRestDay));
+        Assert.Equal(((decimal?)480m, (decimal?)240m), (week.DailyRate, week.SuggestedRestDay));
     }
 
     [Fact]

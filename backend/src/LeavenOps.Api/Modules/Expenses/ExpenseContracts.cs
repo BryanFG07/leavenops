@@ -95,15 +95,17 @@ public record ExpenseSummaryResponse(
 
 public record PayeeBalanceResponse(Guid PersonId, string Payee, decimal Owed, int PendingCount, DateOnly OldestIncurredOn);
 
-public record PayeeWeekResponse(
-    Guid PersonId,
-    string Payee,
+// One week (Monday to Sunday) that still has unpaid wages and no rest day yet. InProgress: the week
+// has not ended (Sunday counts as ended), so the screen starts its rest day at $0.
+public record RestDayWeekResponse(
     DateOnly WeekStart,
     DateOnly WeekEnd,
     int DaysWorked,
     decimal? DailyRate,
     decimal? SuggestedRestDay,
-    bool HasRestDay,
-    decimal Owed);
+    bool InProgress);
+
+// What "Pagar semana" shows: everything owed and the rest day of each pending week, oldest first.
+public record PayeeWeeksResponse(Guid PersonId, string Payee, decimal Owed, List<RestDayWeekResponse> Weeks);
 
 public record PayBalanceResponse(Guid PersonId, string Payee, decimal Paid, decimal Owed, List<ExpenseSummaryResponse> Expenses);

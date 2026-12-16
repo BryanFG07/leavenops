@@ -78,16 +78,21 @@ export interface PayeeBalance {
   oldestIncurredOn: string
 }
 
-export interface PayeeWeek {
-  personId: string
-  payee: string
+// A week (Monday to Sunday) with unpaid wages and no rest day yet.
+export interface RestDayWeek {
   weekStart: string
   weekEnd: string
   daysWorked: number
   dailyRate: string | null
   suggestedRestDay: string | null
-  hasRestDay: boolean
+  inProgress: boolean
+}
+
+export interface PayeeWeeks {
+  personId: string
+  payee: string
   owed: string
+  weeks: RestDayWeek[]
 }
 
 export interface PaymentInput {

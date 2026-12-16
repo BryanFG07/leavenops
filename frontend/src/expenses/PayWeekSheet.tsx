@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
 import { NumberField } from '../components/Field'
 import { ApiError } from '../lib/api'
@@ -6,30 +6,36 @@ import { businessToday } from '../lib/businessDate'
 import { formatDate, formatMoney } from '../lib/format'
 import { errorMessage, generalError } from '../lib/messages'
 import { centsToAmount, toCents } from '../lib/money'
-import { useExpenseCategories, usePayBalance, usePayeeWeek, useRecordExpense } from './expensesApi'
+import { useExpenseCategories, usePayBalance, usePayeeWeeks, useRecordExpense } from './expensesApi'
 import { PaymentFields, type PaymentDraft } from './PaymentFields'
+import type { RestDayWeek } from './types'
 
-// "Pagar semana": optionally adds the rest day (suggested daily pay × days worked ÷ 6, editable or $0)
-// and then pays what is owed to the person in one payment. "Monto a pagar" starts at the total and can be
-// lowered to pay only part (an abono): it goes to the oldest wages first and the rest stays owed.
+// "Pagar semana": one rest day per pending week (suggested daily pay × days worked ÷ 6, editable or $0;
+// a week still in progress starts at $0), then one payment for what is owed. "Monto a pagar" starts at
+// the total and can be lowered to pay only part (an abono): it goes to the oldest wages first.
 export function PayWeekSheet({ personId, payee, onClose }: { personId: string; payee: string; onClose: () => void }) {
-  const week = usePayeeWeek(personId)
+  const weeks = usePayeeWeeks(personId)
   const categories = useExpenseCategories()
   const recordRestDay = useRecordExpense()
   const payBalance = usePayBalance()
-  const [restDay, setRestDay] = useState<string | null>(null)
+  // Typed values by week start; a week without one shows its suggestion.
+  const [restDays, setRestDays] = useState<Record<string, string>>({})
   const [payment, setPayment] = useState<PaymentDraft>({ method: 'cash', fromCashRegister: false })
-  const [keys] = useState(() => ({ restDay: crypto.randomUUID(), payment: crypto.randomUUID() }))
+  const [paymentKey] = useState(() => crypto.randomUUID())
+  // One key per week, so retrying after a failed payment never records a rest day twice.
+  const restKeys = useRef<Record<string, string>>({})
   const [payAmount, setPayAmount] = useState<string | null>(null)
   const [done, setDone] = useState<{ paid: string; owed: string } | null>(null)
 
-  const w = week.data
-  // The suggestion fills the field once; "0" or empty means no rest day this week.
-  const restValue = restDay ?? (w && !w.hasRestDay && w.suggestedRestDay ? Number(w.suggestedRestDay).toFixed(2) : '0')
-  // Once the rest day is recorded (also after a failed payment), it is part of "owed" already.
-  const restCents = w?.hasRestDay || restValue.trim() === '' ? 0 : toCents(restValue)
-  const owedCents = w ? toCents(w.owed) : 0
-  const totalCents = owedCents + (Number.isNaN(restCents) ? 0 : restCents)
+  const data = weeks.data
+  const rows = (data?.weeks ?? []).map((week) => {
+    const value = restDays[week.weekStart] ?? suggestion(week)
+    return { week, value, cents: value.trim() === '' ? 0 : toCents(value) }
+  })
+  const restInvalid = rows.some((r) => Number.isNaN(r.cents))
+  const restCents = rows.reduce((sum, r) => sum + (Number.isNaN(r.cents) ? 0 : r.cents), 0)
+  const owedCents = data ? toCents(data.owed) : 0
+  const totalCents = owedCents + restCents
   // Follows the total until the user types another amount.
   const payValue = payAmount ?? (totalCents > 0 ? centsToAmount(totalCents) : '')
   const payCents = payValue.trim() === '' ? NaN : toCents(payValue)
@@ -45,22 +51,26 @@ export function PayWeekSheet({ personId, payee, onClose }: { personId: string; p
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy || !w || Number.isNaN(restCents) || totalCents <= 0 || payInvalid || (restCents > 0 && !salaries)) return
-    if (restCents > 0 && salaries) {
+    if (busy || !data || restInvalid || totalCents <= 0 || payInvalid || (restCents > 0 && !salaries)) return
+    const today = businessToday()
+    // Oldest week first; each rest day is a wage of its own week, dated on its Sunday.
+    for (const { week, cents } of rows) {
+      if (cents <= 0 || !salaries) continue
+      restKeys.current[week.weekStart] ??= crypto.randomUUID()
       await recordRestDay.mutateAsync({
-        idempotencyKey: keys.restDay,
-        incurredOn: businessToday() < w.weekEnd ? businessToday() : w.weekEnd,
+        idempotencyKey: restKeys.current[week.weekStart],
+        incurredOn: today < week.weekEnd ? today : week.weekEnd,
         categoryId: salaries.id,
-        description: `Día de descanso (semana del ${formatDate(w.weekStart)})`,
-        amount: centsToAmount(restCents),
-        personId: w.personId,
+        description: `Día de descanso (semana del ${formatDate(week.weekStart)})`,
+        amount: centsToAmount(cents),
+        personId: data.personId,
         kind: 'rest_day',
         notes: null,
         payment: null,
       })
     }
     const result = await payBalance.mutateAsync({
-      idempotencyKey: keys.payment, personId: w.personId, amount: payCents === totalCents ? null : centsToAmount(payCents), paidOn: null,
+      idempotencyKey: paymentKey, personId: data.personId, amount: payCents === totalCents ? null : centsToAmount(payCents), paidOn: null,
       method: payment.method, fromCashRegister: payment.fromCashRegister,
     })
     setDone({ paid: result.paid, owed: result.owed })
@@ -77,7 +87,7 @@ export function PayWeekSheet({ personId, payee, onClose }: { personId: string; p
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full px-3 py-1 text-coffee-600">✕</button>
         </div>
 
-        {week.isPending && <p className="mt-3 text-coffee-600">Cargando…</p>}
+        {weeks.isPending && <p className="mt-3 text-coffee-600">Cargando…</p>}
         {done !== null && (
           <div role="status" className="mt-4 space-y-3">
             <p className="rounded-xl bg-green-50 px-4 py-3 text-green-900">
@@ -86,23 +96,32 @@ export function PayWeekSheet({ personId, payee, onClose }: { personId: string; p
             <Button type="button" className="w-full" onClick={onClose}>Listo</Button>
           </div>
         )}
-        {w && done === null && (
+        {data && done === null && (
           <div className="mt-3 space-y-4">
-            <p className="text-sm text-coffee-600">
-              Semana del {formatDate(w.weekStart)} al {formatDate(w.weekEnd)}: {w.daysWorked} {w.daysWorked === 1 ? 'día trabajado' : 'días trabajados'}
-              {w.dailyRate && <> a {formatMoney(w.dailyRate)}</>}.
-            </p>
-            {w.hasRestDay ? (
-              <p className="text-sm text-coffee-700">El día de descanso de esta semana ya está registrado.</p>
+            {rows.length > 0 ? (
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold text-coffee-800">Días de descanso (sugeridos; cámbialos o deja 0)</legend>
+                {rows.map(({ week, value }) => (
+                  <div key={week.weekStart}>
+                    <NumberField id={`rest-${week.weekStart}`} allowZero value={value}
+                      label={`Semana del ${formatDate(week.weekStart)} al ${formatDate(week.weekEnd)}${week.inProgress ? ' (en curso)' : ''}`}
+                      onChange={(e) => setRestDays((current) => ({ ...current, [week.weekStart]: e.target.value }))} />
+                    <p className="mt-1 text-xs text-coffee-600">
+                      {week.daysWorked} {week.daysWorked === 1 ? 'día trabajado' : 'días trabajados'}
+                      {week.dailyRate && <> × {formatMoney(week.dailyRate)} ÷ 6 = {formatMoney(week.suggestedRestDay)}</>}
+                      {week.inProgress && ' · la semana no ha terminado'}
+                    </p>
+                  </div>
+                ))}
+              </fieldset>
             ) : (
-              <NumberField id="rest-day" label="Día de descanso (sugerido; cámbialo o deja 0)" allowZero
-                value={restValue} onChange={(e) => setRestDay(e.target.value)} />
+              <p className="text-sm text-coffee-700">No hay días de descanso pendientes.</p>
             )}
             <dl className="space-y-1 text-sm">
-              <div className="flex justify-between"><dt>Pendiente</dt><dd>{formatMoney(w.owed)}</dd></div>
-              {restCents > 0 && <div className="flex justify-between"><dt>Día de descanso</dt><dd>{formatMoney(restCents / 100)}</dd></div>}
+              <div className="flex justify-between"><dt>Le debes</dt><dd>{formatMoney(data.owed)}</dd></div>
+              {restCents > 0 && <div className="flex justify-between"><dt>Días de descanso</dt><dd>{formatMoney(restCents / 100)}</dd></div>}
               <div className="flex justify-between text-base font-bold text-coffee-800">
-                <dt>Total a pagar</dt><dd data-testid="week-total">{Number.isNaN(restCents) ? '—' : formatMoney(totalCents / 100)}</dd>
+                <dt>Total a pagar</dt><dd data-testid="week-total">{restInvalid ? '—' : formatMoney(totalCents / 100)}</dd>
               </div>
             </dl>
             <NumberField id="pay-amount" label="Monto a pagar" required max={totalCents > 0 ? totalCents / 100 : undefined}
@@ -113,7 +132,7 @@ export function PayWeekSheet({ personId, payee, onClose }: { personId: string; p
             <PaymentFields value={payment} onChange={setPayment} />
             {restCents > 0 && !salaries && <p role="alert" className="text-sm text-red-800">No se encontró la categoría de sueldos.</p>}
             {errorText && <p role="alert" className="text-sm text-red-800">{errorText}</p>}
-            <Button type="submit" className="w-full" disabled={busy || Number.isNaN(restCents) || totalCents <= 0 || payInvalid}>
+            <Button type="submit" className="w-full" disabled={busy || restInvalid || totalCents <= 0 || payInvalid}>
               {busy ? 'Guardando…' : `Pagar ${formatMoney((payInvalid ? totalCents : payCents) / 100)}`}
             </Button>
           </div>
@@ -121,4 +140,9 @@ export function PayWeekSheet({ personId, payee, onClose }: { personId: string; p
       </form>
     </div>
   )
+}
+
+// A finished week starts at its suggestion; one still in progress starts at $0.
+function suggestion(week: RestDayWeek) {
+  return !week.inProgress && week.suggestedRestDay ? Number(week.suggestedRestDay).toFixed(2) : '0'
 }

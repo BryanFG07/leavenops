@@ -154,9 +154,14 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 ### 5.3.1 Sueldo del panadero (P8)
 - Cada día que trabaja se registra un gasto "Sueldos" por pagar a su nombre (con **Repetir**, un toque). En Sueldos, "A quién se paga" es obligatorio y, si la persona tiene pago diario, el monto se llena solo (editable).
 - Un **adelanto** es un pago parcial a ese día ("Salió de la caja" si se da del efectivo).
-- La semana va de lunes a domingo. El domingo, **Pagar semana** propone agregar el "Día de descanso" con un monto **proporcional sugerido** = pago diario × días trabajados en la semana ÷ 6, redondeado a centavos (con $500: 6 días → $500.00, 5 → $416.67, 4 → $333.33). Lo puedes cambiar o dejar en $0 antes de confirmar. Luego muestra **"Le debes $X"** (lo pendiente de todos sus días) y un solo pago lo cubre, repartido del día más antiguo al más nuevo, con un solo retiro de caja si sale del efectivo.
+- La semana va de lunes a domingo. **Pagar semana** muestra **"Le debes $X"** (lo pendiente de todos sus días, de todas las semanas) y una línea de **día de descanso por cada semana pendiente**: cada semana con días trabajados, con días sin pagar y sin descanso registrado.
+- El descanso sugerido de cada semana es **proporcional** = pago diario × días trabajados en esa semana ÷ 6, redondeado a centavos (con $500: 6 días → $500.00, 5 → $416.67, 4 → $333.33). Cuentan todos los días trabajados, pagados o no: los abonos no cambian el descanso. Cada uno se puede cambiar o dejar en $0.
+- La **semana en curso** (aún no llega su domingo) aparece marcada "en curso" y empieza en $0. El domingo ya cuenta como semana terminada.
+- Cada descanso se guarda como un gasto de Sueldos tipo "Día de descanso", fechado el domingo de su semana (o hoy, si la semana sigue en curso). Solo puede haber uno por persona y semana.
+- Si una semana se deja en $0 y solo se abona (sigue con pendiente), la próxima vez se vuelve a sugerir su descanso.
+- Total a pagar = Le debes + descansos. Un solo pago lo cubre, repartido del día más antiguo al más nuevo, con un solo retiro de caja si sale del efectivo.
 - **Monto a pagar**: empieza con el total y se puede bajar para dar solo un **abono**. Se aplica a los días más antiguos primero y "Le debes" se queda con lo que falta. No puede ser mayor que el total.
-- El pago diario sugerido es el de la persona; si no tiene, el del último sueldo registrado.
+- El pago diario sugerido es el de la persona; si no tiene, el del último sueldo registrado en esa semana.
 - Cada día conserva su costo, así la utilidad por día no se carga toda al domingo.
 - El modelo no es exclusivo del panadero: el saldo y el pago de la semana funcionan para cualquier persona con sueldos pendientes, por si después hay más empleados.
 
@@ -204,7 +209,7 @@ Los archivos viven en un volumen de Docker aparte (no en la base de datos) y ent
 | `GET /api/expenses/{id}` · `PATCH /{id}` | Detalle; corrige descripción, persona (Cambiar persona en el detalle; el saldo se mueve con ella; `clearPerson` la quita con "No aplica", nunca en Sueldos) y notas |
 | `POST /api/expenses/{id}/payments` | Registra un pago total o parcial; `fromCashRegister` crea el retiro |
 | `GET /api/expenses/balances` | Sueldos pendientes por persona ("Le debes $X") |
-| `GET /api/expenses/week?personId=&date=` | Semana de una persona: días trabajados, pago diario y día de descanso sugerido |
+| `GET /api/expenses/weeks?personId=` | Lo que se le debe a una persona y sus semanas pendientes sin descanso: días trabajados, pago diario, descanso sugerido y si está en curso |
 | `POST /api/cash-movements/{id}/expense` | Convierte en gasto un retiro de caja |
 | `POST /api/expenses/pay-balance` | Paga los sueldos pendientes de una persona (`personId`), del más antiguo al más nuevo; `amount` opcional para un abono (Pagar semana) |
 | `POST /api/expenses/{id}/cancel` | Cancela con motivo |
@@ -269,6 +274,7 @@ Menú **Gastos** (solo administrador), con pestañas:
 **Reglas**
 - Gasto pagado sin forma o fecha de pago → rechazado; por pagar → pago parcial (queda en parte) → pago final (queda pagado); pagos que exceden el monto → rechazado.
 - Pagar semana reparte el pago del día más antiguo al más nuevo y hace un solo retiro de caja; un abono deja pendiente lo que falta.
+- Cada semana pendiente sin descanso trae su sugerido; las semanas con descanso o pagadas por completo no aparecen; la semana en curso se marca; un segundo descanso en la misma semana se rechaza.
 - Sueldos sin persona → rechazado; el pago diario de la persona llena la semana; nombres de persona únicos.
 - La migración convierte los textos de "A quién se paga" en personas (normalizando espacios y mayúsculas) y liga los gastos y plantillas.
 - "Salió de la caja" crea el retiro en la caja abierta y el corte lo descuenta; sin caja abierta → rechazado.

@@ -45,6 +45,15 @@ function body(calls: { key: string; init: RequestInit }[], key: string, index = 
   return JSON.parse(calls.filter((c) => c.key === key)[index].init.body as string)
 }
 
+// A pending week as GET /api/expenses/weeks returns it.
+function week(weekStart: string, weekEnd: string, daysWorked: number, suggestedRestDay: string, inProgress = false) {
+  return { weekStart, weekEnd, daysWorked, dailyRate: '500', suggestedRestDay, inProgress }
+}
+
+function weeks(owed: string, list: ReturnType<typeof week>[]) {
+  return { status: 200, body: { personId: 'per-1', payee: 'Panadero', owed, weeks: list } }
+}
+
 describe('expenses', () => {
   it('lists the month and what is owed per person', async () => {
     stubApi(base)
@@ -121,36 +130,70 @@ describe('expenses', () => {
   it('pays the week with the suggested rest day', async () => {
     const calls = stubApi({
       ...base,
-      'GET /api/expenses/week?*': () => ({
-        status: 200,
-        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67', hasRestDay: false, owed: '2500' },
-      }),
+      'GET /api/expenses/weeks?*': () => weeks('2500', [week('2026-12-07', '2026-12-13', 5, '416.67')]),
       'POST /api/expenses': () => ({ status: 201, body: expense }),
       'POST /api/expenses/pay-balance': () => ({ status: 200, body: { payee: 'Panadero', paid: '2916.67', owed: '0', expenses: [] } }),
     })
 
     renderApp('/gastos')
     await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
-    expect(await screen.findByLabelText(/Día de descanso/)).toHaveValue('416.67')
+    expect(await screen.findByLabelText(/^Semana del/)).toHaveValue('416.67')
     expect(screen.getByTestId('week-total')).toHaveTextContent('$2,916.67')
     await userEvent.click(screen.getByRole('button', { name: 'Pagar $2,916.67' }))
 
     expect(await screen.findByText('Pagaste $2,916.67 a Panadero.')).toBeInTheDocument()
-    expect(body(calls, 'POST /api/expenses')).toMatchObject({ kind: 'rest_day', amount: '416.67', personId: 'per-1', categoryId: 'cat-wages', payment: null })
+    expect(body(calls, 'POST /api/expenses')).toMatchObject({
+      kind: 'rest_day', amount: '416.67', personId: 'per-1', categoryId: 'cat-wages', incurredOn: '2026-12-13', payment: null,
+    })
     expect(body(calls, 'POST /api/expenses/pay-balance')).toMatchObject({ personId: 'per-1', amount: null, method: 'cash' })
+  })
+
+  it('adds a rest day for each pending week, oldest first', async () => {
+    const calls = stubApi({
+      ...base,
+      'GET /api/expenses/weeks?*': () => weeks('5500', [
+        week('2026-11-30', '2026-12-06', 6, '500'),
+        week('2026-12-07', '2026-12-13', 5, '416.67'),
+      ]),
+      'POST /api/expenses': () => ({ status: 201, body: expense }),
+      'POST /api/expenses/pay-balance': () => ({ status: 200, body: { payee: 'Panadero', paid: '6416.67', owed: '0', expenses: [] } }),
+    })
+
+    renderApp('/gastos')
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
+    const [first, second] = await screen.findAllByLabelText(/^Semana del/)
+    expect([first, second].map((f) => (f as HTMLInputElement).value)).toEqual(['500.00', '416.67'])
+    expect(screen.getByTestId('week-total')).toHaveTextContent('$6,416.67')
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar $6,416.67' }))
+
+    await screen.findByText('Pagaste $6,416.67 a Panadero.')
+    expect([0, 1].map((i) => body(calls, 'POST /api/expenses', i))).toMatchObject([
+      { kind: 'rest_day', amount: '500.00', incurredOn: '2026-12-06' },
+      { kind: 'rest_day', amount: '416.67', incurredOn: '2026-12-13' },
+    ])
+  })
+
+  it('starts the week in progress at $0', async () => {
+    stubApi({
+      ...base,
+      'GET /api/expenses/weeks?*': () => weeks('1000', [week('2026-12-14', '2026-12-20', 2, '166.67', true)]),
+    })
+
+    renderApp('/gastos')
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
+
+    expect(await screen.findByLabelText(/\(en curso\)$/)).toHaveValue('0')
+    expect(screen.getByTestId('week-total')).toHaveTextContent('$1,000.00')
   })
 
   it('does not count the rest day twice after a failed payment', async () => {
     let restRecorded = false
     stubApi({
       ...base,
-      'GET /api/expenses/week?*': () => ({
-        status: 200,
-        body: {
-          personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 5, dailyRate: '500', suggestedRestDay: '416.67',
-          hasRestDay: restRecorded, owed: restRecorded ? '2916.67' : '2500',
-        },
-      }),
+      // Once recorded, the week has its rest day and leaves the list; it is part of what is owed.
+      'GET /api/expenses/weeks?*': () => restRecorded
+        ? weeks('2916.67', [])
+        : weeks('2500', [week('2026-12-07', '2026-12-13', 5, '416.67')]),
       'POST /api/expenses': () => {
         restRecorded = true
         return { status: 201, body: expense }
@@ -164,22 +207,19 @@ describe('expenses', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Abre la caja primero.')
     await waitFor(() => expect(screen.getByTestId('week-total')).toHaveTextContent('$2,916.67'))
-    expect(screen.getByText('El día de descanso de esta semana ya está registrado.')).toBeInTheDocument()
+    expect(screen.getByText('No hay días de descanso pendientes.')).toBeInTheDocument()
   })
 
   it('skips the rest day when set to zero', async () => {
     const calls = stubApi({
       ...base,
-      'GET /api/expenses/week?*': () => ({
-        status: 200,
-        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: false, owed: '2000' },
-      }),
+      'GET /api/expenses/weeks?*': () => weeks('2000', [week('2026-12-07', '2026-12-13', 4, '333.33')]),
       'POST /api/expenses/pay-balance': () => ({ status: 200, body: { payee: 'Panadero', paid: '2000', owed: '0', expenses: [] } }),
     })
 
     renderApp('/gastos')
     await userEvent.click(await screen.findByRole('button', { name: 'Pagar semana' }))
-    const rest = await screen.findByLabelText(/Día de descanso/)
+    const rest = await screen.findByLabelText(/^Semana del/)
     await userEvent.clear(rest)
     await userEvent.type(rest, '0')
     await userEvent.click(screen.getByRole('button', { name: 'Pagar $2,000.00' }))
@@ -242,10 +282,7 @@ describe('expenses', () => {
   it('pays only part of the week and keeps the rest owed', async () => {
     const calls = stubApi({
       ...base,
-      'GET /api/expenses/week?*': () => ({
-        status: 200,
-        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: true, owed: '2000' },
-      }),
+      'GET /api/expenses/weeks?*': () => weeks('2000', []),
       'POST /api/expenses/pay-balance': () => ({ status: 200, body: { personId: 'per-1', payee: 'Panadero', paid: '1500', owed: '500', expenses: [] } }),
     })
 
@@ -265,10 +302,7 @@ describe('expenses', () => {
   it('does not pay more than the week total', async () => {
     const calls = stubApi({
       ...base,
-      'GET /api/expenses/week?*': () => ({
-        status: 200,
-        body: { personId: 'per-1', payee: 'Panadero', weekStart: '2026-12-07', weekEnd: '2026-12-13', daysWorked: 4, dailyRate: '500', suggestedRestDay: '333.33', hasRestDay: true, owed: '2000' },
-      }),
+      'GET /api/expenses/weeks?*': () => weeks('2000', []),
     })
 
     renderApp('/gastos')
