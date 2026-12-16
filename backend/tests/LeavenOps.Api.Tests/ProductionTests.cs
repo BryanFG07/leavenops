@@ -253,4 +253,45 @@ public class ProductionTests(ApiFactory factory)
         Assert.Equal((0, 6), (past.Produced, past.Available));
         Assert.Equal((4, 10), (now.Produced, now.Available));
     }
+
+    [Fact]
+    public async Task A_key_used_for_production_is_rejected_on_waste_and_the_stock_verifies()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var product = await TrackedProductAsync(admin);
+        var key = Guid.NewGuid();
+        await admin.PostAsJsonAsync("/api/product-movements/production", new RecordProductionRequest(key, [new ProductionLineRequest(product.Id, 5)]));
+
+        var reused = await admin.PostAsJsonAsync("/api/product-movements/waste", new RecordWasteRequest(key, product.Id, 1, WasteReason.Stale, null));
+        var verify = await admin.GetFromJsonAsync<ProductStockVerifyResponse>("/api/product-stock/verify");
+        var cashier = await factory.LoggedInCashierAsync();
+        var cashierVerify = await cashier.GetAsync("/api/product-stock/verify");
+
+        Assert.Equal("key_reused", (await ErrorsAsync(reused))["idempotencyKey"]);
+        Assert.Equal(5, await StoredStockAsync(product.Id));
+        Assert.True(verify!.Ok);
+        Assert.Equal(HttpStatusCode.Forbidden, cashierVerify.StatusCode);
+    }
+
+    // A ticket whose lines are in the opposite order of the product ids, sold while productions of the same
+    // products are saved, used to deadlock (sale items share-lock products before the ledger locked them).
+    [Fact]
+    public async Task Sales_and_productions_of_the_same_products_at_the_same_time_all_succeed()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var first = await TrackedProductAsync(admin);
+        var second = await TrackedProductAsync(admin);
+        var (low, high) = first.Id.CompareTo(second.Id) < 0 ? (first.Id, second.Id) : (second.Id, first.Id);
+        await factory.FreshCashSessionAsync(admin);
+
+        var tasks = Enumerable.Range(0, 12).Select(i => i % 2 == 0
+            ? admin.PostAsJsonAsync("/api/sales", Sale([(high, 1), (low, 1)], null, [Cash(20m)]))
+            : admin.PostAsJsonAsync("/api/product-movements/production", new RecordProductionRequest(Guid.NewGuid(),
+                [new ProductionLineRequest(low, 3), new ProductionLineRequest(high, 3)])));
+        var responses = await Task.WhenAll(tasks);
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+        Assert.Equal(18 - 6, await StoredStockAsync(low));
+        Assert.Equal(18 - 6, await StoredStockAsync(high));
+    }
 }

@@ -38,3 +38,7 @@ public record ProductStockResponse(
     int Available);
 
 public record ProductStockDayResponse(DateOnly Date, List<ProductStockResponse> Items);
+
+public record ProductStockMismatch(Guid ProductId, string Name, int StoredStock, int MovementsStock);
+
+public record ProductStockVerifyResponse(bool Ok, List<ProductStockMismatch> Mismatches);

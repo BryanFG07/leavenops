@@ -77,10 +77,14 @@ export function useSetCategoryPrice() {
 
 export function useSetStockTracking() {
   const invalidate = useInvalidateProducts()
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, tracksStock }: { id: string; tracksStock: boolean }) =>
       api<unknown>(`/api/products/${id}/stock-tracking`, { method: 'PATCH', body: { tracksStock } }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate()
+      queryClient.invalidateQueries({ queryKey: ['production'] })
+    },
   })
 }
 

@@ -138,3 +138,7 @@ Una entrega similar a E4 en tamaño backend y algo menor en pantallas.
 - Se puede registrar merma de un producto inactivo que aún tiene piezas; producción solo de productos activos.
 - Apagar "Lleva existencia" conserva los movimientos; al volver a encenderlo, el disponible sigue desde lo que tenía.
 - La consulta por día muestra el disponible al cierre de ese día (suma de movimientos hasta esa fecha).
+- Una reversa o una cancelación cuenta en el día en que se hace, no en el día original. Por eso un día puede mostrar "producido" o "vendido" negativo si se corrigió algo de un día anterior; el disponible siempre es correcto.
+- La consulta de un día pasado lista los productos que hoy llevan existencia.
+- Igual que en ingredientes, `GET /api/product-stock/verify` (solo admin) recalcula el disponible desde los movimientos y reporta diferencias.
+- Al vender se bloquean primero, en orden, todos los productos del ticket y después se guarda la venta; así una venta y una producción simultáneas no se bloquean entre sí.

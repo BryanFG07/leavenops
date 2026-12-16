@@ -105,8 +105,6 @@ function Register() {
   }
 
   function done(sale: Sale) {
-    // The sale took pieces of the products that track stock.
-    queryClient.invalidateQueries({ queryKey: productKeys.products })
     setLastSale(sale)
     setLines([])
     setWholesale(false)

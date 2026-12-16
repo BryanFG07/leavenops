@@ -35,6 +35,9 @@ export function useRecordSale() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: salesKeys.currentSession })
       queryClient.invalidateQueries({ queryKey: salesKeys.sales })
+      // The sale took pieces of bread that tracks stock (E5).
+      queryClient.invalidateQueries({ queryKey: ['products'] })
+      queryClient.invalidateQueries({ queryKey: ['production'] })
     },
   })
 }
@@ -53,6 +56,9 @@ function useInvalidateSales() {
     queryClient.invalidateQueries({ queryKey: ['cash-sessions'] })
     queryClient.invalidateQueries({ queryKey: salesKeys.sales })
     queryClient.invalidateQueries({ queryKey: ['reports'] })
+    // A cancellation returns the pieces the sale took (E5).
+    queryClient.invalidateQueries({ queryKey: ['products'] })
+    queryClient.invalidateQueries({ queryKey: ['production'] })
   }
 }
 

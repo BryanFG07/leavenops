@@ -75,10 +75,9 @@ public class SalesController(AppDbContext db, BusinessClock clock, ProductStockL
 
         try
         {
-            db.Sales.Add(sale);
-            await db.SaveChangesAsync();
             // Takes the pieces of bread that tracks stock, in the same transaction (E5).
             await stock.OnSaleAsync(sale);
+            db.Sales.Add(sale);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
         }

@@ -87,15 +87,23 @@ function StockList({ items }: { items: ProductStock[] }) {
 // One field per product; only the ones with pieces are sent, in a single save.
 function ProductionForm({ products, onDone }: { products: ProductStock[]; onDone: () => void }) {
   const record = useRecordProduction()
-  const [key] = useState(() => crypto.randomUUID())
+  // A new key whenever the pieces change, so a corrected retry is not answered with an earlier save.
+  const [key, setKey] = useState(() => crypto.randomUUID())
   const [pieces, setPieces] = useState<Record<string, string>>({})
   const [empty, setEmpty] = useState(false)
+  const items = products
+    .filter((p) => Number(pieces[p.productId]) > 0)
+    .map((p) => ({ productId: p.productId, quantity: Number(pieces[p.productId]) }))
+
+  // The API reports errors by position in the items sent, not in the list on screen.
+  const errorFor = (productId: string) => {
+    const sent = items.findIndex((i) => i.productId === productId)
+    if (sent < 0) return undefined
+    return fieldError(record.error, `items[${sent}].quantity`) ?? fieldError(record.error, `items[${sent}].productId`)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const items = products
-      .filter((p) => Number(pieces[p.productId]) > 0)
-      .map((p) => ({ productId: p.productId, quantity: Number(pieces[p.productId]) }))
     setEmpty(items.length === 0)
     if (items.length === 0) return
     record.mutate({ idempotencyKey: key, items }, { onSuccess: onDone })
@@ -106,10 +114,10 @@ function ProductionForm({ products, onDone }: { products: ProductStock[]; onDone
       className="space-y-3 rounded-2xl border border-cream-200 bg-white p-4">
       <p className="text-sm text-coffee-600">Piezas que salieron del horno hoy. Deja vacío lo que no hiciste.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {products.map((p, index) => (
+        {products.map((p) => (
           <NumberField key={p.productId} id={`pieces-${p.productId}`} label={p.name} decimals={0} max={9999}
-            value={pieces[p.productId] ?? ''} error={fieldError(record.error, `items[${index}].quantity`)}
-            onChange={(e) => { setEmpty(false); setPieces({ ...pieces, [p.productId]: e.target.value }) }} />
+            value={pieces[p.productId] ?? ''} error={errorFor(p.productId)}
+            onChange={(e) => { setEmpty(false); setKey(crypto.randomUUID()); setPieces({ ...pieces, [p.productId]: e.target.value }) }} />
         ))}
       </div>
       {empty && <p role="alert" className="text-sm text-red-800">Captura las piezas de al menos un producto.</p>}
@@ -121,7 +129,7 @@ function ProductionForm({ products, onDone }: { products: ProductStock[]; onDone
 
 function WasteForm({ products, onDone }: { products: ProductStock[]; onDone: () => void }) {
   const record = useRecordWaste()
-  const [key] = useState(() => crypto.randomUUID())
+  const [sent, setSent] = useState({ signature: '', key: '' })
   const [productId, setProductId] = useState('')
   const [quantity, setQuantity] = useState('')
   const [reason, setReason] = useState<WasteReason | null>(null)
@@ -132,7 +140,12 @@ function WasteForm({ products, onDone }: { products: ProductStock[]; onDone: () 
     event.preventDefault()
     setMissingReason(reason === null)
     if (reason === null) return
-    record.mutate({ idempotencyKey: key, productId, quantity: Number(quantity), reason, notes: notes.trim() || null }, { onSuccess: onDone })
+    const body = { productId, quantity: Number(quantity), reason, notes: notes.trim() || null }
+    // Same data, same key (a resend is not counted twice); changed data gets a new key.
+    const signature = JSON.stringify(body)
+    const idempotencyKey = signature === sent.signature ? sent.key : crypto.randomUUID()
+    setSent({ signature, key: idempotencyKey })
+    record.mutate({ idempotencyKey, ...body }, { onSuccess: onDone })
   }
 
   return (

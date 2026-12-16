@@ -129,4 +129,22 @@ describe('production', () => {
     const row = (await screen.findByText(/Quemado o mal hecho/)).closest('li')!
     expect(within(row).getByRole('button', { name: 'Revertir' })).toBeInTheDocument()
   })
+
+  it('shows a server error on the product it belongs to, counting only the products sent', async () => {
+    stub(cashierUser, [], [concha, oreja], {
+      'POST /api/product-movements/production': () => ({
+        status: 400, body: { errors: { 'items[0].productId': ['not_tracked'] } },
+      }),
+    })
+
+    renderApp('/ventas/produccion')
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar producción' }))
+    await userEvent.type(screen.getByLabelText('Oreja'), '5')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar producción' }))
+
+    const orejaField = screen.getByLabelText('Oreja')
+    expect(await screen.findByText('Este producto no lleva existencia.')).toBeInTheDocument()
+    expect(orejaField).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Concha')).not.toHaveAttribute('aria-invalid')
+  })
 })

@@ -49,18 +49,16 @@ public class ProductStockLedger(AppDbContext db, BusinessClock clock)
     }
 
     // Takes the pieces of every line whose product tracks stock. Never blocks: stock may go negative (P1, P5).
+    // Call it BEFORE the sale is saved: it locks every product of the ticket in id order, so inserting the
+    // sale items (whose foreign key share-locks their products) cannot deadlock with a production or a
+    // reversal that already holds some of those products. EF inserts the sale before its movements.
     public async Task OnSaleAsync(Sale sale)
     {
         var byProduct = sale.Items.GroupBy(i => i.ProductId).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
-        var tracked = await db.Products.AsNoTracking()
-            .Where(p => byProduct.Keys.Contains(p.Id) && p.TracksStock).Select(p => p.Id).ToListAsync();
-        if (tracked.Count == 0) return;
-
-        var products = await LockAsync(tracked);
-        foreach (var id in tracked.Order())
+        var products = await LockAsync(byProduct.Keys);
+        foreach (var id in byProduct.Keys.Order())
         {
-            var product = products[id];
-            if (!product.TracksStock) continue;
+            if (!products.TryGetValue(id, out var product) || !product.TracksStock) continue;
             Record(product, ProductMovementType.Sale, -byProduct[id], sale.CreatedById, saleId: sale.Id, businessDate: sale.BusinessDate);
         }
     }

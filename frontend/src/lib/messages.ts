@@ -71,6 +71,7 @@ const errorMessages: Record<string, string> = {
   has_stock: 'Tiene existencias: primero llévalas a cero con un conteo o ajuste.',
   not_tracked: 'Este producto no lleva existencia.',
   invalid_reason: 'Elige el motivo.',
+  key_reused: 'No se pudo guardar. Intenta de nuevo.',
 }
 
 export function errorMessage(code: string | undefined, fallback = 'Algo salió mal. Intenta de nuevo.'): string {

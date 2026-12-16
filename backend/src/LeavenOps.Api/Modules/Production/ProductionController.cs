@@ -57,6 +57,23 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
             Available: available.GetValueOrDefault(p.Id))).ToList());
     }
 
+    // GET /api/product-stock/verify
+    // Recomputes the stock from the movements and reports any product whose stored copy differs.
+    [HttpGet("/api/product-stock/verify")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<ProductStockVerifyResponse> Verify()
+    {
+        var sums = await db.ProductMovements.AsNoTracking().GroupBy(m => m.ProductId)
+            .Select(g => new { ProductId = g.Key, Stock = g.Sum(m => m.Quantity) })
+            .ToDictionaryAsync(g => g.ProductId, g => g.Stock);
+        var stored = await db.Products.AsNoTracking().Select(p => new { p.Id, p.Name, p.CurrentStock }).ToListAsync();
+        var mismatches = stored
+            .Select(p => new ProductStockMismatch(p.Id, p.Name, p.CurrentStock, sums.GetValueOrDefault(p.Id)))
+            .Where(m => m.StoredStock != m.MovementsStock)
+            .ToList();
+        return new ProductStockVerifyResponse(mismatches.Count == 0, mismatches);
+    }
+
     // GET /api/product-movements?date=
     [HttpGet("/api/product-movements")]
     public async Task<List<ProductMovementResponse>> Movements(DateOnly? date)
@@ -75,7 +92,8 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
             ModelState.AddModelError("idempotencyKey", "required");
             return ValidationProblem(ModelState);
         }
-        if (await AnyWithKeyAsync(key)) return Ok(await LoadByKeyAsync(key));
+        if (await AnyWithKeyAsync(key, ProductMovementType.Production)) return Ok(await LoadByKeyAsync(key));
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         var items = request.Items;
         if (items is null || items.Count == 0) ModelState.AddModelError("items", "required");
@@ -118,7 +136,8 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
             ModelState.AddModelError("idempotencyKey", "required");
             return ValidationProblem(ModelState);
         }
-        if (await AnyWithKeyAsync(key)) return Ok(await LoadByKeyAsync(key));
+        if (await AnyWithKeyAsync(key, ProductMovementType.Waste)) return Ok(await LoadByKeyAsync(key));
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         if (request.ProductId is null) ModelState.AddModelError("productId", "required");
         ValidateQuantity("quantity", request.Quantity);
@@ -206,7 +225,13 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
         return text;
     }
 
-    private Task<bool> AnyWithKeyAsync(Guid key) => db.ProductMovements.AnyAsync(m => m.IdempotencyKey == key);
+    // A key is only replayed on the endpoint that used it; on the other one it is rejected.
+    private async Task<bool> AnyWithKeyAsync(Guid key, string type)
+    {
+        var used = await db.ProductMovements.Where(m => m.IdempotencyKey == key).Select(m => m.Type).FirstOrDefaultAsync();
+        if (used is not null && used != type) ModelState.AddModelError("idempotencyKey", "key_reused");
+        return used == type;
+    }
 
     private Task<List<ProductMovementResponse>> LoadByKeyAsync(Guid key) =>
         LoadAsync(db.ProductMovements.Where(m => m.IdempotencyKey == key));
