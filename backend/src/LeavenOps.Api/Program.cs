@@ -21,6 +21,7 @@ builder.Services.AddSingleton<LeavenOps.Api.Modules.Attachments.AttachmentStorag
 builder.Services.AddScoped<PurchasePreparer>();
 builder.Services.AddScoped<PurchaseWarnings>();
 builder.Services.AddScoped<InventoryLedger>();
+builder.Services.AddScoped<LeavenOps.Api.Modules.Production.ProductStockLedger>();
 builder.Services.AddScoped<PurchaseInventory>();
 builder.Services.AddScoped<IPurchaseInventory>(sp => sp.GetRequiredService<PurchaseInventory>());
 builder.Services.AddScoped<StockCounter>();

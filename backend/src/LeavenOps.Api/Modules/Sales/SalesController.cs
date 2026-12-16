@@ -4,6 +4,7 @@ using LeavenOps.Api.Shared.Time;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using LeavenOps.Api.Modules.Production;
 
 namespace LeavenOps.Api.Modules.Sales;
 
@@ -11,7 +12,7 @@ namespace LeavenOps.Api.Modules.Sales;
 [ApiController]
 [Route("api/sales")]
 [Authorize]
-public class SalesController(AppDbContext db, BusinessClock clock) : ControllerBase
+public class SalesController(AppDbContext db, BusinessClock clock, ProductStockLedger stock) : ControllerBase
 {
     public const int MaxLines = 100;
     public const int MaxQuantity = 9_999;
@@ -75,6 +76,9 @@ public class SalesController(AppDbContext db, BusinessClock clock) : ControllerB
         try
         {
             db.Sales.Add(sale);
+            await db.SaveChangesAsync();
+            // Takes the pieces of bread that tracks stock, in the same transaction (E5).
+            await stock.OnSaleAsync(sale);
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
         }
@@ -163,6 +167,9 @@ public class SalesController(AppDbContext db, BusinessClock clock) : ControllerB
         sale.CancelledAt = clock.UtcNow;
         sale.CancelledById = AuthClaims.GetUserId(User)!.Value;
         sale.CancelReason = reason;
+        await db.SaveChangesAsync();
+        // Returns the pieces the sale took (E5).
+        await stock.OnSaleCancelledAsync(sale.Id, sale.CancelledById.Value);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 

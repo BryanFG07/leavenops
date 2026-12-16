@@ -3,6 +3,7 @@ using LeavenOps.Api.Modules.Auth;
 using LeavenOps.Api.Modules.Catalog;
 using LeavenOps.Api.Modules.Expenses;
 using LeavenOps.Api.Modules.Inventory;
+using LeavenOps.Api.Modules.Production;
 using LeavenOps.Api.Modules.Purchasing;
 using LeavenOps.Api.Modules.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<RecurringExpenseSkip> RecurringExpenseSkips => Set<RecurringExpenseSkip>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<Person> People => Set<Person>();
+    public DbSet<ProductMovement> ProductMovements => Set<ProductMovement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

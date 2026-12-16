@@ -111,6 +111,27 @@ public class ProductsController(AppDbContext db, BusinessClock clock) : Controll
         return ProductResponse.From(product);
     }
 
+    // PATCH /api/products/{id}/stock-tracking
+    // "Lleva existencia" (E5). Turning it off keeps the movements; turning it on again continues from them.
+    [HttpPatch("{id:guid}/stock-tracking")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<ActionResult<ProductResponse>> SetStockTracking(Guid id, StockTrackingRequest request)
+    {
+        if (request.TracksStock is null)
+        {
+            ModelState.AddModelError("tracksStock", "required");
+            return ValidationProblem(ModelState);
+        }
+
+        var product = await db.Products.Include(p => p.Category).SingleOrDefaultAsync(p => p.Id == id);
+        if (product is null) return NotFound();
+
+        // Only tracks_stock is written, so a sale updating current_stock at the same time is not overwritten.
+        product.TracksStock = request.TracksStock.Value;
+        await db.SaveChangesAsync();
+        return ProductResponse.From(product);
+    }
+
     // POST /api/products/{id}/price
     [HttpPost("{id:guid}/price")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]

@@ -35,6 +35,12 @@ public class Product : IHasTimestamps
 
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+
+    // Finished bread kept as available stock (E5). current_stock always equals the sum of its
+    // product_movements and may be negative when more was sold than recorded (P5).
+    public bool TracksStock { get; set; }
+    public int CurrentStock { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

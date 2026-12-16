@@ -22,11 +22,16 @@ public record ProductResponse(
     decimal Price,
     decimal? WholesalePrice,
     int SortOrder,
-    bool IsActive)
+    bool IsActive,
+    bool TracksStock,
+    int CurrentStock)
 {
     public static ProductResponse From(Product p) =>
-        new(p.Id, p.Name, p.CategoryId, p.Category.Name, p.CurrentPrice, p.WholesalePrice, p.SortOrder, p.IsActive);
+        new(p.Id, p.Name, p.CategoryId, p.Category.Name, p.CurrentPrice, p.WholesalePrice, p.SortOrder, p.IsActive,
+            p.TracksStock, p.CurrentStock);
 }
+
+public record StockTrackingRequest(bool? TracksStock);
 
 public record PriceHistoryEntry(string Type, decimal? Price, DateTime EffectiveFrom, string ChangedByName);
 
