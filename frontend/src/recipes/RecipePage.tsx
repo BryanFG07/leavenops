@@ -39,6 +39,9 @@ export function RecipePage() {
       )}
 
       {(recipe.isPending || products.isPending) && <p className="mt-4 text-coffee-600">Cargando…</p>}
+      {(recipe.isError || products.isError) && (
+        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">No se pudo cargar la receta. Intenta de nuevo.</p>
+      )}
       {products.isSuccess && !product && <p className="mt-4 text-coffee-600">Ese producto no existe.</p>}
 
       {product && recipe.isSuccess && (
@@ -259,6 +262,9 @@ function RecipeForm({ product, recipe, onDone }: { product: Product; recipe: Rec
           Esta receta ya se usó en producción: al guardar se crea la versión {recipe.version + 1} y la actual queda en el historial.
         </p>
       )}
+      {(ingredients.isError || units.isError) && (
+        <p role="alert" className="text-sm text-red-800">No se pudieron cargar los ingredientes. Intenta de nuevo.</p>
+      )}
       {generalError(save.error) && <p role="alert" className="text-sm text-red-800">{generalError(save.error)}</p>}
       <div className="flex gap-2">
         <Button type="submit" disabled={save.isPending}>Guardar receta</Button>
@@ -298,6 +304,7 @@ function Versions({ productId }: { productId: string }) {
 
 function OldVersion({ id }: { id: string }) {
   const recipe = useRecipeVersion(id)
+  if (recipe.isError) return <p role="alert" className="mt-2 text-red-800">No se pudo cargar esta versión.</p>
   if (!recipe.data) return <p className="mt-2 text-coffee-600">Cargando…</p>
   return (
     <div className="mt-2">

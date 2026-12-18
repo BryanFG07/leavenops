@@ -48,6 +48,14 @@ describe('recipes', () => {
     expect(within(milkRow).getByText('Sin costo')).toBeInTheDocument()
   })
 
+  it('says so when the recipe cannot be loaded', async () => {
+    stubApi({ ...base, 'GET /api/products/prd-concha/recipe': () => ({ status: 500, body: {} }) })
+
+    renderApp('/ventas/productos/prd-concha/receta')
+
+    expect(await screen.findByText('No se pudo cargar la receta. Intenta de nuevo.')).toBeInTheDocument()
+  })
+
   it('warns that the cost is incomplete and gives no margin', async () => {
     stubApi({
       ...base,

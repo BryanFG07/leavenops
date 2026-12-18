@@ -74,6 +74,25 @@ describe('products', () => {
     expect(body).toEqual({ type: 'wholesale', price: '11' })
   })
 
+  it('refreshes the recipe cost and margin after a price change', async () => {
+    let margin = '0.8705'
+    stubApi({
+      ...base,
+      'GET /api/recipes/costs': () => ({ status: 200, body: [{ productId: 'prd-concha', pieceCost: '1.8125', isComplete: true, margin, wholesaleMargin: null }] }),
+      'GET /api/products/prd-concha/price-history': () => ({ status: 200, body: [] }),
+      'POST /api/products/prd-concha/price': () => { margin = '0.9094'; return { status: 200, body: concha } },
+    })
+
+    renderApp('/ventas/productos')
+    expect(await screen.findByText(/margen 87\.1 %/)).toBeInTheDocument()
+    await userEvent.click(screen.getByText('Concha').closest('button')!)
+    await userEvent.type(screen.getByLabelText('Precio de mayoreo (hoy $12.00)'), '20')
+    const wholesaleForm = screen.getByLabelText('Precio de mayoreo (hoy $12.00)').closest('form')!
+    await userEvent.click(within(wholesaleForm).getByRole('button', { name: 'Cambiar' }))
+
+    expect(await screen.findByText(/margen 90\.9 %/)).toBeInTheDocument()
+  })
+
   it('applies one price to a whole category', async () => {
     const calls = stubApi({
       ...base,
