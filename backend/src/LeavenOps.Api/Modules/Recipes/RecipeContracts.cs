@@ -12,7 +12,7 @@ public record RecipeItemResponse(
     string UnitCode,
     decimal BaseQuantity,
     string BaseUnitCode,
-    decimal? AverageCost,
+    decimal? UnitCost,
     decimal? Cost,
     bool IsStockable);
 

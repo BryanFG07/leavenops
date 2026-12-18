@@ -147,4 +147,30 @@ describe('production', () => {
     expect(orejaField).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Concha')).not.toHaveAttribute('aria-invalid')
   })
+
+  it('warns about ingredients a recipe left below zero, while the production is saved', async () => {
+    stub(cashierUser, [], [concha], {
+      'POST /api/product-movements/production': () => ({
+        status: 201,
+        body: [movement('mv-1', 'production', 40, cashierUser.id, { recipeVersion: 1, shortIngredients: ['Harina de trigo', 'Leche'] })],
+      }),
+    })
+
+    renderApp('/ventas/produccion')
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar producción' }))
+    await userEvent.type(screen.getByLabelText('Concha'), '40')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar producción' }))
+
+    expect(await screen.findByText('Producción guardada.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('quedaron en negativo: Harina de trigo, Leche')
+  })
+
+  it('shows the recipe version of a production and, to the admin, its ingredient cost', async () => {
+    stub(adminUser, [movement('mv-1', 'production', 40, cashierUser.id, { recipeVersion: 2, ingredientsCost: '72.5' })])
+
+    renderApp('/ventas/produccion')
+
+    const row = (await screen.findByText(/receta v2/)).closest('li')!
+    expect(row).toHaveTextContent('ingredientes $72.50')
+  })
 })

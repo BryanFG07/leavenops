@@ -23,7 +23,12 @@ public record ProductMovementResponse(
     bool IsReversed,
     Guid CreatedById,
     string CreatedByName,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    int? RecipeVersion = null,
+    // Admin only: cost of the recipe ingredients when it was recorded (null when incomplete or no recipe).
+    decimal? IngredientsCost = null,
+    // Only in the answer to a new production: ingredients its recipe left below zero (P7).
+    List<string>? ShortIngredients = null);
 
 // One row per product that tracks stock: what happened on the day and what was left at its end.
 public record ProductStockResponse(

@@ -19,9 +19,9 @@ const recipe = {
   batchCost: '145', pieceCost: '1.8125', isComplete: true, margin: '0.8705', wholesaleMargin: '0.849',
   items: [
     { ingredientId: 'ing-flour', ingredientName: 'Harina de trigo', quantity: '5000', unitId: 'u-g', unitCode: 'g',
-      baseQuantity: '5', baseUnitCode: 'kg', averageCost: '20', cost: '100', isStockable: true },
+      baseQuantity: '5', baseUnitCode: 'kg', unitCost: '20', cost: '100', isStockable: true },
     { ingredientId: 'ing-milk', ingredientName: 'Leche', quantity: '500', unitId: 'u-ml', unitCode: 'ml',
-      baseQuantity: '0.5', baseUnitCode: 'l', averageCost: null, cost: null, isStockable: true },
+      baseQuantity: '0.5', baseUnitCode: 'l', unitCost: null, cost: null, isStockable: true },
   ],
 }
 const base = {

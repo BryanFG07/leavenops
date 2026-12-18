@@ -1,4 +1,5 @@
 using LeavenOps.Api.Modules.Auth;
+using LeavenOps.Api.Modules.Recipes;
 using LeavenOps.Api.Shared.Persistence;
 using LeavenOps.Api.Shared.Time;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +11,7 @@ namespace LeavenOps.Api.Modules.Production;
 // Both roles record production and waste (P2). The cashier only reverses what they recorded today (P3).
 [ApiController]
 [Authorize]
-public class ProductionController(AppDbContext db, BusinessClock clock, ProductStockLedger ledger) : ControllerBase
+public class ProductionController(AppDbContext db, BusinessClock clock, ProductStockLedger ledger, RecipeConsumption recipes) : ControllerBase
 {
     public const int MaxLines = 100;
     public const int MaxQuantity = 9_999;
@@ -119,11 +120,21 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
         }
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
+        var current = await recipes.CurrentRecipesAsync(products.Keys);
+        var planned = new List<RecipeConsumption.Planned>();
         foreach (var item in items)
         {
-            ledger.Record(products[item.ProductId!.Value], ProductMovementType.Production, item.Quantity!.Value, UserId, idempotencyKey: key);
+            var movement = ledger.Record(products[item.ProductId!.Value], ProductMovementType.Production, item.Quantity!.Value, UserId,
+                idempotencyKey: key);
+            if (current.TryGetValue(movement.ProductId, out var recipe)) planned.Add(new(movement, recipe));
         }
-        return await SaveAsync(transaction, key);
+        var shortIngredients = await recipes.ConsumeAsync(planned, clock.Today, UserId);
+        var result = await SaveAsync(transaction, key);
+        if (shortIngredients.Count > 0 && result.Result is CreatedResult { Value: List<ProductMovementResponse> saved })
+        {
+            return Created("/api/product-movements", saved.Select(m => m with { ShortIngredients = shortIngredients }).ToList());
+        }
+        return result;
     }
 
     // POST /api/product-movements/waste
@@ -176,6 +187,10 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
         if (await db.ProductMovements.AnyAsync(m => m.ReversesId == id)) return Conflict(new { error = "already_reversed" });
 
         var reversal = ledger.Record(product, ProductMovementType.Reversal, -original.Quantity, UserId, notes: notes, reversesId: id);
+        if (original.Type == ProductMovementType.Production)
+        {
+            await recipes.ReturnAsync(original.Id, UserId, $"Producción revertida: {product.Name}");
+        }
         try
         {
             await db.SaveChangesAsync();
@@ -242,7 +257,9 @@ public class ProductionController(AppDbContext db, BusinessClock clock, ProductS
             .Select(m => new ProductMovementResponse(
                 m.Id, m.ProductId, m.Product.Name, m.BusinessDate, m.Type, m.Quantity, m.WasteReason, m.Notes, m.UnitPrice,
                 m.SaleId, m.ReversesId, db.ProductMovements.Any(r => r.ReversesId == m.Id),
-                m.CreatedById, m.CreatedBy.Name, m.CreatedAt))
+                m.CreatedById, m.CreatedBy.Name, m.CreatedAt,
+                db.Recipes.Where(r => r.Id == m.RecipeId).Select(r => (int?)r.Version).FirstOrDefault(),
+                IsAdmin ? m.IngredientsCost : null))
             .ToListAsync();
 
     private bool IsAdmin => User.IsInRole(UserRole.Admin);

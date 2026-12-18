@@ -37,9 +37,11 @@ public static class MovementType
     public const string Waste = "waste";
     public const string Adjustment = "adjustment";
     public const string Reversal = "reversal";
+    // Ingredients of a recipe taken out when its product is produced (E6).
+    public const string Production = "production";
 
     public static readonly IReadOnlyList<string> All =
-        [Opening, Purchase, CountConsumption, CountSurplus, Waste, Adjustment, Reversal];
+        [Opening, Purchase, CountConsumption, CountSurplus, Waste, Adjustment, Reversal, Production];
 
     // Movements that bring their own cost and therefore move the weighted average.
     public static bool CarriesCost(string type) => type is Opening or Purchase or Reversal;
@@ -50,6 +52,7 @@ public static class MovementSource
     public const string PurchaseItem = "purchase_item";
     public const string StockCountItem = "stock_count_item";
     public const string Manual = "manual";
+    public const string ProductMovement = "product_movement";
 }
 
 public class InventoryMovementConfiguration : IEntityTypeConfiguration<InventoryMovement>
@@ -59,8 +62,9 @@ public class InventoryMovementConfiguration : IEntityTypeConfiguration<Inventory
         builder.ToTable("inventory_movements", t =>
         {
             t.HasCheckConstraint("ck_inventory_movements_type",
-                "type IN ('opening', 'purchase', 'count_consumption', 'count_surplus', 'waste', 'adjustment', 'reversal')");
-            t.HasCheckConstraint("ck_inventory_movements_source", "source_type IN ('purchase_item', 'stock_count_item', 'manual')");
+                "type IN ('opening', 'purchase', 'count_consumption', 'count_surplus', 'waste', 'adjustment', 'reversal', 'production')");
+            t.HasCheckConstraint("ck_inventory_movements_source",
+                "source_type IN ('purchase_item', 'stock_count_item', 'manual', 'product_movement')");
             t.HasCheckConstraint("ck_inventory_movements_quantity", "quantity <> 0");
             t.HasCheckConstraint("ck_inventory_movements_unit_cost", "unit_cost >= 0");
             t.HasCheckConstraint("ck_inventory_movements_reversal", "(type = 'reversal') = (reverses_id IS NOT NULL)");
@@ -73,8 +77,10 @@ public class InventoryMovementConfiguration : IEntityTypeConfiguration<Inventory
         builder.Property(m => m.TotalCost).HasPrecision(14, 2);
         builder.Property(m => m.Reason).HasMaxLength(InventoryMovement.ReasonMaxLength);
         builder.HasIndex(m => new { m.IngredientId, m.CreatedAt });
-        // One operation never moves stock twice (a retried purchase or count).
-        builder.HasIndex(m => new { m.SourceType, m.SourceId, m.Type }).IsUnique().HasFilter("source_id IS NOT NULL");
+        // One operation never moves an ingredient twice (a retried purchase or count). A purchase or count line
+        // has a single ingredient; a production takes several, one movement each.
+        builder.HasIndex(m => new { m.SourceType, m.SourceId, m.Type, m.IngredientId }).IsUnique().HasFilter("source_id IS NOT NULL")
+            .HasDatabaseName("ix_inventory_movements_source");
         // A movement is reversed at most once.
         builder.HasIndex(m => m.ReversesId).IsUnique().HasFilter("reverses_id IS NOT NULL");
         builder.HasOne(m => m.Ingredient).WithMany().HasForeignKey(m => m.IngredientId).OnDelete(DeleteBehavior.Restrict);

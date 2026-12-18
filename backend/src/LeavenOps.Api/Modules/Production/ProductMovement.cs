@@ -29,8 +29,8 @@ public class ProductMovement
 
     // Productions of a product with a recipe (E6): the version used and the cost of the ingredients it
     // took, valued when it was recorded.
-    public Guid? RecipeId { get; init; }
-    public decimal? IngredientsCost { get; init; }
+    public Guid? RecipeId { get; set; }
+    public decimal? IngredientsCost { get; set; }
 
     public Guid CreatedById { get; init; }
     public User CreatedBy { get; init; } = null!;

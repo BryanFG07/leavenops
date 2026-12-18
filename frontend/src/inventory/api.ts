@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 
 export type MovementType =
-  | 'opening' | 'purchase' | 'count_consumption' | 'count_surplus' | 'waste' | 'adjustment' | 'reversal'
+  | 'opening' | 'purchase' | 'count_consumption' | 'count_surplus' | 'waste' | 'adjustment' | 'reversal' | 'production'
 export type CountType = 'opening' | 'periodic'
 
 export interface StockItem {
@@ -79,6 +79,7 @@ export const movementLabels: Record<MovementType, string> = {
   waste: 'Merma',
   adjustment: 'Ajuste',
   reversal: 'Reversa',
+  production: 'Producción',
 }
 
 const keys = {

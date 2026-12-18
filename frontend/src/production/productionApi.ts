@@ -30,6 +30,11 @@ export interface ProductMovement {
   createdById: string
   createdByName: string
   createdAt: string
+  // E6: version of the recipe a production used; its ingredient cost (admin only); and, only in the answer
+  // to a new production, the ingredients it left below zero.
+  recipeVersion?: number | null
+  ingredientsCost?: string | null
+  shortIngredients?: string[] | null
 }
 
 export interface ProductStock {
@@ -69,6 +74,8 @@ function useInvalidateStock() {
   return () => {
     queryClient.invalidateQueries({ queryKey: productionKeys.all })
     queryClient.invalidateQueries({ queryKey: productKeys.products })
+    // A production or its reversal moves the ingredients of its recipe.
+    queryClient.invalidateQueries({ queryKey: ['inventory'] })
   }
 }
 

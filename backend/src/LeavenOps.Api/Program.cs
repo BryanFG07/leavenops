@@ -22,6 +22,7 @@ builder.Services.AddScoped<PurchasePreparer>();
 builder.Services.AddScoped<PurchaseWarnings>();
 builder.Services.AddScoped<InventoryLedger>();
 builder.Services.AddScoped<LeavenOps.Api.Modules.Production.ProductStockLedger>();
+builder.Services.AddScoped<LeavenOps.Api.Modules.Recipes.RecipeConsumption>();
 builder.Services.AddScoped<PurchaseInventory>();
 builder.Services.AddScoped<IPurchaseInventory>(sp => sp.GetRequiredService<PurchaseInventory>());
 builder.Services.AddScoped<StockCounter>();

@@ -3,7 +3,7 @@ import { useCurrentUser } from '../auth/useAuth'
 import { Button } from '../components/Button'
 import { NumberField, SelectField, TextField } from '../components/Field'
 import { businessToday } from '../lib/businessDate'
-import { formatTime } from '../lib/format'
+import { formatMoney, formatTime } from '../lib/format'
 import { fieldError, generalError } from '../lib/messages'
 import { SalesTabs } from '../sales/SalesTabs'
 import {
@@ -18,14 +18,15 @@ export function ProductionPage() {
   const stock = useProductStock()
   const [form, setForm] = useState<Form>(null)
   const [saved, setSaved] = useState<string | null>(null)
+  const [short, setShort] = useState<string[]>([])
 
   if (stock.isPending) return <><SalesTabs /><p className="text-coffee-600">Cargando…</p></>
   if (stock.isError) return <><SalesTabs /><p role="alert" className="text-red-800">{generalError(stock.error)}</p></>
 
   const items = stock.data.items
   const active = items.filter((i) => i.isActive)
-  const toggle = (next: Form) => { setSaved(null); setForm(form === next ? null : next) }
-  const done = (message: string) => { setSaved(message); setForm(null) }
+  const toggle = (next: Form) => { setSaved(null); setShort([]); setForm(form === next ? null : next) }
+  const done = (message: string, shortIngredients: string[] = []) => { setSaved(message); setShort(shortIngredients); setForm(null) }
 
   if (items.length === 0) {
     return (
@@ -50,7 +51,12 @@ export function ProductionPage() {
       </div>
 
       {saved && <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-green-900">{saved}</p>}
-      {form === 'production' && <ProductionForm products={active} onDone={() => done('Producción guardada.')} />}
+      {short.length > 0 && (
+        <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-amber-900">
+          Según las recetas, quedaron en negativo: {short.join(', ')}. La producción sí se guardó; revisa el inventario o registra la compra.
+        </p>
+      )}
+      {form === 'production' && <ProductionForm products={active} onDone={(s) => done('Producción guardada.', s)} />}
       {form === 'waste' && <WasteForm products={items} onDone={() => done('Merma registrada.')} />}
 
       <StockList items={items} />
@@ -85,7 +91,7 @@ function StockList({ items }: { items: ProductStock[] }) {
 }
 
 // One field per product; only the ones with pieces are sent, in a single save.
-function ProductionForm({ products, onDone }: { products: ProductStock[]; onDone: () => void }) {
+function ProductionForm({ products, onDone }: { products: ProductStock[]; onDone: (shortIngredients: string[]) => void }) {
   const record = useRecordProduction()
   // A new key whenever the pieces change, so a corrected retry is not answered with an earlier save.
   const [key, setKey] = useState(() => crypto.randomUUID())
@@ -106,7 +112,7 @@ function ProductionForm({ products, onDone }: { products: ProductStock[]; onDone
     event.preventDefault()
     setEmpty(items.length === 0)
     if (items.length === 0) return
-    record.mutate({ idempotencyKey: key, items }, { onSuccess: onDone })
+    record.mutate({ idempotencyKey: key, items }, { onSuccess: (saved) => onDone(saved[0]?.shortIngredients ?? []) })
   }
 
   return (
@@ -206,7 +212,8 @@ function TodayMovements() {
 
   function undo(m: ProductMovement) {
     const what = m.type === 'production' ? 'esta producción' : 'esta merma'
-    if (window.confirm(`¿Revertir ${what} de ${Math.abs(m.quantity)} ${m.productName}? Las piezas se ajustan con un movimiento contrario.`)) {
+    const ingredients = m.recipeVersion ? ' Los ingredientes de la receta regresan al inventario.' : ''
+    if (window.confirm(`¿Revertir ${what} de ${Math.abs(m.quantity)} ${m.productName}? Las piezas se ajustan con un movimiento contrario.${ingredients}`)) {
       reverse.mutate(m.id)
     }
   }
@@ -228,6 +235,8 @@ function TodayMovements() {
                 {formatTime(m.createdAt)} · {m.createdByName}
                 {m.wasteReason && ` · ${wasteReasonLabels[m.wasteReason]}`}
                 {m.notes && ` · ${m.notes}`}
+                {m.recipeVersion && ` · receta v${m.recipeVersion}`}
+                {m.ingredientsCost && ` · ingredientes ${formatMoney(m.ingredientsCost)}`}
                 {m.isReversed && ' · Revertido'}
               </p>
             </div>

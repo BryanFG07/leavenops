@@ -1055,9 +1055,9 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.HasIndex("IngredientId", "CreatedAt")
                         .HasDatabaseName("ix_inventory_movements_ingredient_id_created_at");
 
-                    b.HasIndex("SourceType", "SourceId", "Type")
+                    b.HasIndex("SourceType", "SourceId", "Type", "IngredientId")
                         .IsUnique()
-                        .HasDatabaseName("ix_inventory_movements_source_type_source_id_type")
+                        .HasDatabaseName("ix_inventory_movements_source")
                         .HasFilter("source_id IS NOT NULL");
 
                     b.ToTable("inventory_movements", null, t =>
@@ -1066,9 +1066,9 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_inventory_movements_reversal", "(type = 'reversal') = (reverses_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_inventory_movements_source", "source_type IN ('purchase_item', 'stock_count_item', 'manual')");
+                            t.HasCheckConstraint("ck_inventory_movements_source", "source_type IN ('purchase_item', 'stock_count_item', 'manual', 'product_movement')");
 
-                            t.HasCheckConstraint("ck_inventory_movements_type", "type IN ('opening', 'purchase', 'count_consumption', 'count_surplus', 'waste', 'adjustment', 'reversal')");
+                            t.HasCheckConstraint("ck_inventory_movements_type", "type IN ('opening', 'purchase', 'count_consumption', 'count_surplus', 'waste', 'adjustment', 'reversal', 'production')");
 
                             t.HasCheckConstraint("ck_inventory_movements_unit_cost", "unit_cost >= 0");
                         });

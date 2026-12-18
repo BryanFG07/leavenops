@@ -9,7 +9,7 @@ export interface RecipeItem {
   unitCode: string
   baseQuantity: string
   baseUnitCode: string
-  averageCost: string | null
+  unitCost: string | null
   cost: string | null
   isStockable: boolean
 }

@@ -55,7 +55,7 @@ public class RecipesController(AppDbContext db, BusinessClock clock) : Controlle
             .Select(r => new
             {
                 r.ProductId, r.Version, r.YieldPieces, r.Product.CurrentPrice, r.Product.WholesalePrice,
-                Lines = r.Items.Select(i => new RecipeCosting.Line(i.BaseQuantity, i.Ingredient.AverageCost)).ToList(),
+                Lines = r.Items.Select(i => new RecipeCosting.Line(i.BaseQuantity, i.Ingredient.AverageCost ?? i.Ingredient.LastUnitCost)).ToList(),
             })
             .ToListAsync();
         return recipes.Select(r =>
@@ -212,13 +212,13 @@ public class RecipesController(AppDbContext db, BusinessClock clock) : Controlle
             .Include(x => x.Items).ThenInclude(i => i.Unit)
             .SingleAsync(x => x.Id == id);
         var items = r.Items.OrderBy(i => i.LineNumber).ToList();
-        var cost = RecipeCosting.Calculate(items.Select(i => new RecipeCosting.Line(i.BaseQuantity, i.Ingredient.AverageCost)).ToList(),
+        var cost = RecipeCosting.Calculate(items.Select(i => new RecipeCosting.Line(i.BaseQuantity, RecipeCosting.UnitCostOf(i.Ingredient))).ToList(),
             r.YieldPieces, r.Product.CurrentPrice, r.Product.WholesalePrice);
         return new RecipeResponse(r.Id, r.ProductId, r.Product.Name, r.Version, r.YieldPieces, r.Notes, r.RetiredAt is null,
             await IsUsedAsync(r.Id), r.CreatedAt, r.CreatedBy.Name, r.Product.CurrentPrice, r.Product.WholesalePrice,
             cost.BatchCost, cost.PieceCost, cost.IsComplete, cost.Margin, cost.WholesaleMargin,
             items.Select(i => new RecipeItemResponse(i.IngredientId, i.Ingredient.Name, i.Quantity, i.UnitId, i.Unit.Code,
-                i.BaseQuantity, i.Ingredient.BaseUnit.Code, i.Ingredient.AverageCost,
-                RecipeCosting.LineCost(new RecipeCosting.Line(i.BaseQuantity, i.Ingredient.AverageCost)), i.Ingredient.IsStockable)).ToList());
+                i.BaseQuantity, i.Ingredient.BaseUnit.Code, RecipeCosting.UnitCostOf(i.Ingredient),
+                RecipeCosting.LineCost(new RecipeCosting.Line(i.BaseQuantity, RecipeCosting.UnitCostOf(i.Ingredient))), i.Ingredient.IsStockable)).ToList());
     }
 }

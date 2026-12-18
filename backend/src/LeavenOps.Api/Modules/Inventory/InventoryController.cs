@@ -61,10 +61,18 @@ public class InventoryController(AppDbContext db, InventoryLedger ledger, StockC
         var folios = await db.PurchaseItems.AsNoTracking().Where(i => purchaseItemIds.Contains(i.Id))
             .Select(i => new { i.Id, i.Purchase.Number }).ToDictionaryAsync(i => i.Id, i => Purchase.FormatFolio(i.Number));
 
+        // Recipe exits point to the production that took them: "Concha ×40".
+        var productionIds = movements.Where(m => m.Movement.SourceType == MovementSource.ProductMovement && m.Movement.SourceId != null)
+            .Select(m => m.Movement.SourceId!.Value).ToList();
+        var productions = await db.ProductMovements.AsNoTracking().Where(m => productionIds.Contains(m.Id))
+            .Select(m => new { m.Id, m.Product.Name, m.Quantity }).ToDictionaryAsync(m => m.Id, m => $"{m.Name} ×{m.Quantity}");
+
         return movements.Select(x =>
         {
             var m = x.Movement;
-            var reference = m.SourceId is not null && folios.TryGetValue(m.SourceId.Value, out var folio) ? folio : null;
+            var reference = m.SourceId is null ? null
+                : folios.TryGetValue(m.SourceId.Value, out var folio) ? folio
+                : productions.GetValueOrDefault(m.SourceId.Value);
             return new MovementResponse(m.Id, m.OccurredOn, m.Type, m.Quantity, m.UnitCost, m.TotalCost, m.SourceType, m.SourceId,
                 reference, m.ReversesId, x.IsReversed, m.Reason, x.CreatedByName, m.CreatedAt);
         }).ToList();
