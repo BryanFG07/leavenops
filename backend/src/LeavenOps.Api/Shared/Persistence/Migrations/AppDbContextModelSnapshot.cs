@@ -1200,6 +1200,11 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("idempotency_key");
 
+                    b.Property<decimal?>("IngredientsCost")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("ingredients_cost");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -1212,6 +1217,10 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
+
+                    b.Property<Guid?>("RecipeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipe_id");
 
                     b.Property<Guid?>("ReversesId")
                         .HasColumnType("uuid")
@@ -1245,6 +1254,9 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
 
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_product_movements_created_by_id");
+
+                    b.HasIndex("RecipeId")
+                        .HasDatabaseName("ix_product_movements_recipe_id");
 
                     b.HasIndex("ReversesId")
                         .IsUnique()
@@ -1475,6 +1487,121 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                             t.HasCheckConstraint("ck_purchase_items_package_count", "package_count > 0");
 
                             t.HasCheckConstraint("ck_purchase_items_package_size", "package_size > 0");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Recipes.Recipe", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("YieldPieces")
+                        .HasColumnType("integer")
+                        .HasColumnName("yield_pieces");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recipes");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_recipes_created_by_id");
+
+                    b.HasIndex("ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recipes_current")
+                        .HasFilter("retired_at IS NULL");
+
+                    b.HasIndex("ProductId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recipes_product_id_version");
+
+                    b.ToTable("recipes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_recipes_version", "version >= 1");
+
+                            t.HasCheckConstraint("ck_recipes_yield", "yield_pieces >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Recipes.RecipeItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("BaseQuantity")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("base_quantity");
+
+                    b.Property<Guid>("IngredientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ingredient_id");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_number");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(16, 6)
+                        .HasColumnType("numeric(16,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recipe_items");
+
+                    b.HasIndex("IngredientId")
+                        .HasDatabaseName("ix_recipe_items_ingredient_id");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_recipe_items_unit_id");
+
+                    b.HasIndex("RecipeId", "IngredientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recipe_items_recipe_id_ingredient_id");
+
+                    b.HasIndex("RecipeId", "LineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recipe_items_recipe_id_line_number");
+
+                    b.ToTable("recipe_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_recipe_items_base_quantity", "base_quantity > 0");
+
+                            t.HasCheckConstraint("ck_recipe_items_quantity", "quantity > 0");
                         });
                 });
 
@@ -2250,6 +2377,12 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_product_movements_products_product_id");
 
+                    b.HasOne("LeavenOps.Api.Modules.Recipes.Recipe", null)
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_product_movements_recipes_recipe_id");
+
                     b.HasOne("LeavenOps.Api.Modules.Production.ProductMovement", null)
                         .WithMany()
                         .HasForeignKey("ReversesId")
@@ -2328,6 +2461,55 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                     b.Navigation("Ingredient");
 
                     b.Navigation("Purchase");
+
+                    b.Navigation("Unit");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Recipes.Recipe", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Auth.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recipes_users_created_by_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Sales.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recipes_products_product_id");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Recipes.RecipeItem", b =>
+                {
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recipe_items_ingredients_ingredient_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Recipes.Recipe", null)
+                        .WithMany("Items")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_recipe_items_recipes_recipe_id");
+
+                    b.HasOne("LeavenOps.Api.Modules.Catalog.Unit", "Unit")
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recipe_items_units_unit_id");
+
+                    b.Navigation("Ingredient");
 
                     b.Navigation("Unit");
                 });
@@ -2467,6 +2649,11 @@ namespace LeavenOps.Api.Shared.Persistence.Migrations
                 });
 
             modelBuilder.Entity("LeavenOps.Api.Modules.Purchasing.Purchase", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("LeavenOps.Api.Modules.Recipes.Recipe", b =>
                 {
                     b.Navigation("Items");
                 });

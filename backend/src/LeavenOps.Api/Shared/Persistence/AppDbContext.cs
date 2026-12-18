@@ -5,6 +5,7 @@ using LeavenOps.Api.Modules.Expenses;
 using LeavenOps.Api.Modules.Inventory;
 using LeavenOps.Api.Modules.Production;
 using LeavenOps.Api.Modules.Purchasing;
+using LeavenOps.Api.Modules.Recipes;
 using LeavenOps.Api.Modules.Sales;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,6 +39,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<Person> People => Set<Person>();
     public DbSet<ProductMovement> ProductMovements => Set<ProductMovement>();
+    public DbSet<Recipe> Recipes => Set<Recipe>();
+    public DbSet<RecipeItem> RecipeItems => Set<RecipeItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

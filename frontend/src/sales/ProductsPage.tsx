@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { Button } from '../components/Button'
 import { NumberField, SelectField, TextField } from '../components/Field'
 import { SearchField } from '../components/SearchField'
@@ -17,6 +18,7 @@ import {
   useSetProductPrice,
   useUpdateProduct,
 } from './productsApi'
+import { formatMargin, useRecipeCosts, type RecipeCost } from '../recipes/recipesApi'
 import { SalesTabs } from './SalesTabs'
 import type { PriceType, Product, ProductCategory } from './types'
 
@@ -25,6 +27,8 @@ const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeSty
 export function ProductsPage() {
   const categories = useProductCategories()
   const products = useProducts()
+  const costs = useRecipeCosts()
+  const costByProduct = new Map((costs.data ?? []).map((c) => [c.productId, c]))
   const [adding, setAdding] = useState<'product' | 'category' | null>(null)
   const [query, setQuery] = useState('')
   const key = searchKey(query)
@@ -65,7 +69,7 @@ export function ProductsPage() {
         {categories.data
           ?.filter((category) => !key || shown.some((p) => p.categoryId === category.id))
           .map((category) => (
-            <CategorySection key={category.id} category={category} categories={categories.data}
+            <CategorySection key={category.id} category={category} categories={categories.data} costs={costByProduct}
               products={shown.filter((p) => p.categoryId === category.id)} />
           ))}
       </div>
@@ -73,7 +77,9 @@ export function ProductsPage() {
   )
 }
 
-function CategorySection({ category, categories, products }: { category: ProductCategory; categories: ProductCategory[]; products: Product[] }) {
+function CategorySection({ category, categories, products, costs }: {
+  category: ProductCategory; categories: ProductCategory[]; products: Product[]; costs: Map<string, RecipeCost>
+}) {
   const [open, setOpen] = useState<'rename' | 'price' | null>(null)
   const setActive = useSetActive('product-categories')
 
@@ -100,13 +106,13 @@ function CategorySection({ category, categories, products }: { category: Product
       {open === 'price' && <div className="border-b border-cream-200 p-4"><CategoryPriceForm category={category} onDone={() => setOpen(null)} /></div>}
       {products.length === 0 && <p className="px-4 py-3 text-sm text-coffee-600">Sin productos.</p>}
       <ul className="divide-y divide-cream-200">
-        {products.map((p) => <ProductRow key={p.id} product={p} categories={categories} />)}
+        {products.map((p) => <ProductRow key={p.id} product={p} categories={categories} cost={costs.get(p.id)} />)}
       </ul>
     </section>
   )
 }
 
-function ProductRow({ product, categories }: { product: Product; categories: ProductCategory[] }) {
+function ProductRow({ product, categories, cost }: { product: Product; categories: ProductCategory[]; cost: RecipeCost | undefined }) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -115,6 +121,11 @@ function ProductRow({ product, categories }: { product: Product; categories: Pro
         aria-expanded={open}>
         <span className="font-medium text-ink">
           {product.name}{!product.isActive && <span className="ml-2 text-sm font-normal text-coffee-500">(inactivo)</span>}
+          {cost && (
+            <span className="block text-sm font-normal text-coffee-600" data-testid="recipe-cost">
+              Costo {formatMoney(cost.pieceCost)}/pza · {cost.isComplete ? `margen ${formatMargin(cost.margin)}` : 'costo incompleto'}
+            </span>
+          )}
         </span>
         <span className="text-right text-sm">
           <span className="block font-semibold text-coffee-800">{formatMoney(product.price)}</span>
@@ -191,6 +202,9 @@ function ProductEditor({ product, categories }: { product: Product; categories: 
       </label>
 
       <div className="flex flex-wrap gap-3 text-sm">
+        <Link to={`/ventas/productos/${product.id}/receta`} className="font-medium text-coffee-800 underline underline-offset-4">
+          Receta y costo
+        </Link>
         {product.wholesalePrice && (
           <button className="text-coffee-700 underline-offset-4 hover:underline" onClick={() => savePrice('wholesale', null)}>
             Quitar precio de mayoreo

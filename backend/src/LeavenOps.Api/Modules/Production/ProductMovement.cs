@@ -26,6 +26,12 @@ public class ProductMovement
     public Guid? SaleId { get; init; }
     public Guid? ReversesId { get; init; }
     public Guid? IdempotencyKey { get; init; }
+
+    // Productions of a product with a recipe (E6): the version used and the cost of the ingredients it
+    // took, valued when it was recorded.
+    public Guid? RecipeId { get; init; }
+    public decimal? IngredientsCost { get; init; }
+
     public Guid CreatedById { get; init; }
     public User CreatedBy { get; init; } = null!;
     public DateTime CreatedAt { get; init; }
@@ -70,6 +76,9 @@ public class ProductMovementConfiguration : IEntityTypeConfiguration<ProductMove
         builder.Property(m => m.WasteReason).HasMaxLength(20);
         builder.Property(m => m.Notes).HasMaxLength(ProductMovement.NotesMaxLength);
         builder.Property(m => m.UnitPrice).HasPrecision(12, 2);
+        builder.Property(m => m.IngredientsCost).HasPrecision(14, 2);
+        builder.HasIndex(m => m.RecipeId);
+        builder.HasOne<LeavenOps.Api.Modules.Recipes.Recipe>().WithMany().HasForeignKey(m => m.RecipeId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(m => new { m.ProductId, m.BusinessDate });
         builder.HasIndex(m => m.BusinessDate);
         builder.HasIndex(m => m.SaleId);
