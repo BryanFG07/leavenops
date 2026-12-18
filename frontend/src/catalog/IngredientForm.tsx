@@ -14,6 +14,7 @@ export function IngredientForm({ ingredient, onDone }: { ingredient?: Ingredient
     name: ingredient?.name ?? '',
     category: ingredient?.category ?? 'ingredient',
     baseUnitId: ingredient?.baseUnitId ?? '',
+    isStockable: ingredient?.isStockable ?? true,
     minStock: ingredient?.minStock ?? '',
     notes: ingredient?.notes ?? '',
   })
@@ -46,6 +47,17 @@ export function IngredientForm({ ingredient, onDone }: { ingredient?: Ingredient
       <NumberField id="ingredient-min" label="Mínimo (opcional)" decimals={3} allowZero max={100000} value={form.minStock}
         error={fieldError(save.error, 'minStock')}
         onChange={(e) => setForm({ ...form, minStock: e.target.value })} />
+      <label className="flex items-start gap-3 text-sm text-coffee-800 sm:col-span-2">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 accent-coffee-800" checked={form.isStockable}
+          onChange={(e) => setForm({ ...form, isStockable: e.target.checked })} />
+        <span>
+          <span className="block font-medium">Lleva inventario</span>
+          <span className="block text-coffee-500">
+            Se cuenta en los conteos y las recetas lo descuentan al producir. Quítalo para lo que no quieras contar
+            (por ejemplo, gas o bolsas): las recetas solo lo suman al costo. Si tiene existencias, primero llévalas a cero.
+          </span>
+        </span>
+      </label>
       <div className="sm:col-span-2">
         <TextField id="ingredient-notes" label="Notas (opcional)" value={form.notes} maxLength={500}
           error={fieldError(save.error, 'notes')}

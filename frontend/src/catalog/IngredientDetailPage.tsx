@@ -40,6 +40,7 @@ function IngredientDetail({ ingredient }: { ingredient: Ingredient }) {
             <h2 className="text-2xl font-semibold text-coffee-800">{ingredient.name}</h2>
             <p className="text-coffee-600">
               {categoryLabels[ingredient.category]} · se mide en {unitLabel(ingredient.baseUnitCode)}
+              {!ingredient.isStockable && ' · no lleva inventario'}
               {!ingredient.isActive && ' · inactivo'}
             </p>
           </div>

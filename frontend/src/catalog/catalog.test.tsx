@@ -45,9 +45,31 @@ describe('ingredients', () => {
       name: 'Leche',
       category: 'ingredient',
       baseUnitId: 'u-l',
+      isStockable: true,
       minStock: null,
       notes: '',
     })
+  })
+
+  it('marks an ingredient as not kept in stock, and explains why it cannot while it has stock', async () => {
+    const calls = stubApi({
+      ...base,
+      'GET /api/ingredients/ing-flour': () => ({ status: 200, body: flour }),
+      'GET /api/packages?*': () => ({ status: 200, body: [] }),
+      'GET /api/ingredients/ing-flour/price-history': () => ({ status: 200, body: [] }),
+      'PUT /api/ingredients/ing-flour': () => ({ status: 409, body: { error: 'has_stock' } }),
+    })
+
+    renderApp('/compras/ingredientes/ing-flour')
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    const checkbox = screen.getByRole('checkbox', { name: /Lleva inventario/ })
+    expect(checkbox).toBeChecked()
+    await userEvent.click(checkbox)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    const put = calls.find((c) => c.key === 'PUT /api/ingredients/ing-flour')!
+    expect(JSON.parse(put.init.body as string).isStockable).toBe(false)
+    expect(await screen.findByText('Tiene existencias: primero llévalas a cero con un conteo o ajuste.')).toBeInTheDocument()
   })
 
   it('adds a presentation and leaves the form clean, without errors', async () => {

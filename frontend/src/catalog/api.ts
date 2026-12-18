@@ -38,6 +38,7 @@ export interface IngredientInput {
   name: string
   category: string
   baseUnitId: string
+  isStockable: boolean
   minStock: string | null
   notes: string
 }
