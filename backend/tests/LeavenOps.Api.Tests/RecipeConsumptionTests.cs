@@ -275,6 +275,27 @@ public class RecipeConsumptionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Reversing_after_an_ingredient_stopped_being_kept_in_stock_leaves_it_without_stock()
+    {
+        var b = await BakeryAsync();
+        var sugar = await b.Admin.CreateIngredientAsync();
+        await b.Admin.RecordAsync(Request((await ScenarioAsync()).SupplierId, DaysAgo(0), Line(sugar.Id, 1m, 5m, 100m)));
+        var cake = await TrackedProductAsync(b.Admin);
+        await SaveRecipeAsync(b.Admin, cake.Id, 1, new RecipeItemRequest(sugar.Id, 5m, Units.Kilogram.Id));
+        var production = await ProduceAsync(b.Admin, cake.Id, 1);
+        var asIs = new IngredientRequest(sugar.Name, sugar.Category, sugar.BaseUnitId, false, null, null);
+        (await b.Admin.PutAsJsonAsync($"/api/ingredients/{sugar.Id}", asIs)).EnsureSuccessStatusCode();
+
+        var reversal = await b.Admin.PostAsJsonAsync($"/api/product-movements/{production.Id}/reverse", new ReverseProductMovementRequest(null));
+        (await b.Admin.PutAsJsonAsync($"/api/ingredients/{sugar.Id}", asIs with { IsStockable = true })).EnsureSuccessStatusCode();
+
+        // Unticked at 0 kg: the 5 kg are not given back to an ingredient nobody counts anymore.
+        Assert.Equal(HttpStatusCode.Created, reversal.StatusCode);
+        Assert.Equal(0m, await StockOfAsync(b.Admin, sugar.Id));
+        await AssertLedgersAgreeAsync(b.Admin);
+    }
+
+    [Fact]
     public async Task A_backdated_opening_count_takes_out_what_later_productions_used()
     {
         var app = await IsolatedAppAsync("leavenops_test_recipes_opening");
@@ -284,7 +305,7 @@ public class RecipeConsumptionTests(ApiFactory factory)
         await admin.RecordAsync(Request(supplier.Id, DaysAgo(5), Line(flour.Id, 1m, 10m, 200m)));
         var bread = await TrackedProductAsync(admin);
         await SaveRecipeAsync(admin, bread.Id, 1, new RecipeItemRequest(flour.Id, 1m, Units.Kilogram.Id));
-        await ProduceAsync(admin, bread.Id, 3);
+        var kept = await ProduceAsync(admin, bread.Id, 3);
         var undone = await ProduceAsync(admin, bread.Id, 2);
         (await admin.PostAsJsonAsync($"/api/product-movements/{undone.Id}/reverse", new ReverseProductMovementRequest(null))).EnsureSuccessStatusCode();
 
@@ -294,6 +315,29 @@ public class RecipeConsumptionTests(ApiFactory factory)
         opening.EnsureSuccessStatusCode();
 
         Assert.Equal(5m, await StockOfAsync(admin, flour.Id));
+        await AssertLedgersAgreeAsync(admin);
+
+        // Reversing a production the count took out gives its flour back.
+        (await admin.PostAsJsonAsync($"/api/product-movements/{kept.Id}/reverse", new ReverseProductMovementRequest(null))).EnsureSuccessStatusCode();
+        Assert.Equal(8m, await StockOfAsync(admin, flour.Id));
+        await AssertLedgersAgreeAsync(admin);
+    }
+
+    [Fact]
+    public async Task An_opening_count_dated_today_does_not_take_out_what_was_produced_today()
+    {
+        var app = await IsolatedAppAsync("leavenops_test_recipes_same_day");
+        var admin = await LoginAsync(app, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        var flour = await admin.CreateIngredientAsync();
+        var bread = await TrackedProductAsync(admin);
+        await SaveRecipeAsync(admin, bread.Id, 1, new RecipeItemRequest(flour.Id, 1m, Units.Kilogram.Id));
+        await ProduceAsync(admin, bread.Id, 3);
+
+        // Like purchases of the count day, the count already reflects what was used that day.
+        (await admin.PostAsJsonAsync("/api/inventory/counts", new RecordCountRequest(Guid.NewGuid(),
+            StockCountType.Opening, DaysAgo(0), "conteo de ejemplo", [new(flour.Id, 8m)]))).EnsureSuccessStatusCode();
+
+        Assert.Equal(8m, await StockOfAsync(admin, flour.Id));
         await AssertLedgersAgreeAsync(admin);
     }
 

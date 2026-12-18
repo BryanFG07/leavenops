@@ -203,7 +203,7 @@ public class RecipesController(AppDbContext db, BusinessClock clock) : Controlle
             if (baseQuantity <= 0) ModelState.AddModelError($"{prefix}.quantity", "too_small");
             else if (request.YieldPieces is >= 1 and var pieces && baseQuantity / pieces > MaxPerPiece)
             {
-                ModelState.AddModelError($"{prefix}.quantity", "too_large");
+                ModelState.AddModelError($"{prefix}.quantity", "too_much_per_piece");
             }
             else result.Add(new ValidItem(ingredient, unit, quantity.Value, baseQuantity));
         }

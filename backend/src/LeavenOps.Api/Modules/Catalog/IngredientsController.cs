@@ -74,6 +74,9 @@ public class IngredientsController(AppDbContext db) : ControllerBase
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<IngredientResponse>> Update(Guid id, IngredientRequest request)
     {
+        // The row lock makes the stock check below see any production or purchase that moves it meanwhile.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"SELECT id FROM ingredients WHERE id = {id} FOR UPDATE");
         var ingredient = await db.Ingredients.Include(i => i.BaseUnit).SingleOrDefaultAsync(i => i.Id == id);
         if (ingredient is null) return NotFound();
 
@@ -112,6 +115,7 @@ public class IngredientsController(AppDbContext db) : ControllerBase
             return Conflict(new { error = "name_taken" });
         }
 
+        await transaction.CommitAsync();
         return IngredientResponse.From(ingredient);
     }
 

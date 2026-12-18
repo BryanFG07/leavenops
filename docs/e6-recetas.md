@@ -77,3 +77,10 @@ No hay recetas reales todavía: las pruebas y la E2E usan datos de ejemplo marca
 - **Límite**: a lo más 100 kg, L o piezas de un ingrediente por pieza producida.
 - Editar una receta aún no usada la corrige en el lugar; la versión solo sube cuando ya se usó.
 - El costo de versiones anteriores se muestra con los precios de hoy; cada producción guarda el suyo.
+- El conteo inicial no descuenta las producciones del mismo día del conteo (igual que las compras): se asume que lo
+  contado ya refleja lo usado ese día. Las posteriores se descuentan al promedio vigente al guardar el conteo.
+- Si un ingrediente deja de llevar inventario (solo se permite con existencia en cero), revertir una producción
+  anterior no le regresa nada.
+- La unidad base de un ingrediente queda fija en cuanto está en una receta o tiene movimientos de inventario.
+- El costo de ingredientes de una producción se redondea una vez al total; los movimientos se redondean por renglón,
+  así que pueden diferir por centavos.

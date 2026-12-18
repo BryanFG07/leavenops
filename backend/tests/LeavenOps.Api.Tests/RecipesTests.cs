@@ -5,6 +5,7 @@ using LeavenOps.Api.Modules.Catalog;
 using LeavenOps.Api.Modules.Recipes;
 using LeavenOps.Api.Modules.Sales;
 using static LeavenOps.Api.Tests.SalesTestData;
+using static LeavenOps.Api.Tests.TestClients;
 
 namespace LeavenOps.Api.Tests;
 
@@ -141,9 +142,24 @@ public class RecipesTests(ApiFactory factory)
         Assert.Equal("duplicate", errors["items[1].ingredientId"]);
         Assert.Equal(("not_found", "must_be_positive"), (errors["items[2].ingredientId"], errors["items[2].quantity"]));
         Assert.Equal("inactive", errors["items[3].ingredientId"]);
-        Assert.Equal("too_large", (await ErrorsAsync(perPiece))["items[0].quantity"]);
+        Assert.Equal("too_much_per_piece", (await ErrorsAsync(perPiece))["items[0].quantity"]);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.GetAsync($"/api/products/{product.Id}/recipe")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_base_unit_of_an_ingredient_used_in_a_recipe_cannot_change()
+    {
+        var admin = await factory.LoggedInAdminAsync();
+        var butter = await IngredientAsync(admin, null);
+        var product = await admin.CreateProductAsync(14m);
+        await SaveAsync(admin, product.Id, 40, Item(butter.Id, 450m, Units.Gram));
+
+        var response = await admin.PutAsJsonAsync($"/api/ingredients/{butter.Id}",
+            new IngredientRequest(butter.Name, butter.Category, Units.Piece.Id, null, null, null));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("base_unit_locked", (await response.Content.ReadFromJsonAsync<ErrorBody>())!.Error);
     }
 
     [Fact]

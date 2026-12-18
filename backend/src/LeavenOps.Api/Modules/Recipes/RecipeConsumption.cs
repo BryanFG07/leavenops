@@ -89,9 +89,13 @@ public class RecipeConsumption(AppDbContext db, InventoryLedger ledger)
         }
     }
 
-    // Gives back what a production took, at the cost it was taken at.
+    // Gives back what a production took, at the cost it was taken at. An ingredient that stopped being kept in
+    // stock since then (allowed only at zero stock) gets nothing back: nobody could count or adjust that stock.
     public async Task ReturnAsync(Guid productionId, Guid userId, string reason)
     {
+        // Taken before reading the exits: a backdated opening count running at the same time either sees this
+        // reversal or has already written the exits that are read next.
+        await ledger.LockOpeningAsync();
         var exits = await db.InventoryMovements
             .Where(m => m.SourceType == MovementSource.ProductMovement && m.SourceId == productionId && m.Type == MovementType.Production)
             .Where(m => !db.InventoryMovements.Any(r => r.ReversesId == m.Id))
@@ -99,10 +103,8 @@ public class RecipeConsumption(AppDbContext db, InventoryLedger ledger)
             .ToListAsync();
         if (exits.Count == 0) return;
 
-        // Same order as everything else that locks several ingredients (the opening count locks two batches).
-        await ledger.LockOpeningAsync();
         var ingredients = await ledger.LockAsync(exits.Select(m => m.IngredientId));
-        foreach (var exit in exits)
+        foreach (var exit in exits.Where(m => ingredients[m.IngredientId].IsStockable))
         {
             ledger.Reverse(ingredients[exit.IngredientId], exit, userId, reason);
         }
