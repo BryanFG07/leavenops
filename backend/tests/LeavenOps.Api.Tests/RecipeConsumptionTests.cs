@@ -36,16 +36,7 @@ public class RecipeConsumptionTests(ApiFactory factory)
         {
             if (_scenario is not null) return _scenario;
 
-            var database = new NpgsqlConnectionStringBuilder(ApiFactory.ConnectionString) { Database = "leavenops_test_recipes" }.ConnectionString;
-            await using (var reset = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-                .UseNpgsql(database).UseSnakeCaseNamingConvention().Options, TimeProvider.System))
-            {
-                await reset.Database.EnsureDeletedAsync();
-            }
-            NpgsqlConnection.ClearAllPools();
-
-            var app = factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
-                c.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Default"] = database })));
+            var app = await IsolatedAppAsync("leavenops_test_recipes");
             var admin = await LoginAsync(app, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
             var supplier = await admin.CreateSupplierAsync();
             var counted = await admin.CreateIngredientAsync("Sal");
@@ -63,6 +54,20 @@ public class RecipeConsumptionTests(ApiFactory factory)
         {
             SetupLock.Release();
         }
+    }
+
+    // A fresh database of its own, for tests that need (or must not yet have) an opening count.
+    private async Task<WebApplicationFactory<Program>> IsolatedAppAsync(string name)
+    {
+        var database = new NpgsqlConnectionStringBuilder(ApiFactory.ConnectionString) { Database = name }.ConnectionString;
+        await using (var reset = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(database).UseSnakeCaseNamingConvention().Options, TimeProvider.System))
+        {
+            await reset.Database.EnsureDeletedAsync();
+        }
+        NpgsqlConnection.ClearAllPools();
+        return factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Default"] = database })));
     }
 
     private static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> app, string email, string password)
@@ -190,6 +195,8 @@ public class RecipeConsumptionTests(ApiFactory factory)
         Assert.Equal(242m, production.IngredientsCost);
         Assert.Equal(-2m, await StockOfAsync(b.Admin, b.Flour.Id));
         Assert.Empty(bagMovements!);
+        // Already negative: the next production does not report it again.
+        Assert.Null((await ProduceAsync(b.Admin, bigBread.Id, 1)).ShortIngredients);
         await AssertLedgersAgreeAsync(b.Admin);
     }
 
@@ -244,6 +251,50 @@ public class RecipeConsumptionTests(ApiFactory factory)
         // 4 productions of 8 conchas (0.5 kg each) and 2 of 8 others (0.8 kg each): 10 − 2 − 1.6 = 6.4.
         Assert.Equal(6.4m, await StockOfAsync(b.Admin, b.Flour.Id));
         await AssertLedgersAgreeAsync(b.Admin);
+    }
+
+    [Fact]
+    public async Task Reversing_an_exit_taken_without_cost_does_not_lower_the_average_bought_since()
+    {
+        var b = await BakeryAsync();
+        var butter = await b.Admin.CreateIngredientAsync();   // created after the opening count, never bought
+        var cake = await TrackedProductAsync(b.Admin);
+        await SaveRecipeAsync(b.Admin, cake.Id, 1, new RecipeItemRequest(butter.Id, 1m, Units.Kilogram.Id));
+
+        var production = await ProduceAsync(b.Admin, cake.Id, 2);
+        await b.Admin.RecordAsync(Request((await ScenarioAsync()).SupplierId, DaysAgo(0), Line(butter.Id, 1m, 10m, 300m)));
+        var reversal = await b.Admin.PostAsJsonAsync($"/api/product-movements/{production.Id}/reverse", new ReverseProductMovementRequest(null));
+        var inventory = await b.Admin.GetFromJsonAsync<InventoryResponse>("/api/inventory");
+        var item = inventory!.Items.Single(i => i.IngredientId == butter.Id);
+
+        // The exit had no cost to take, so the production cost is incomplete, and giving it back keeps the $30 average.
+        Assert.Null(production.IngredientsCost);
+        Assert.Equal(HttpStatusCode.Created, reversal.StatusCode);
+        Assert.Equal((10m, 30m), (item.CurrentStock, item.AverageCost));
+        await AssertLedgersAgreeAsync(b.Admin);
+    }
+
+    [Fact]
+    public async Task A_backdated_opening_count_takes_out_what_later_productions_used()
+    {
+        var app = await IsolatedAppAsync("leavenops_test_recipes_opening");
+        var admin = await LoginAsync(app, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        var supplier = await admin.CreateSupplierAsync();
+        var flour = await admin.CreateIngredientAsync();
+        await admin.RecordAsync(Request(supplier.Id, DaysAgo(5), Line(flour.Id, 1m, 10m, 200m)));
+        var bread = await TrackedProductAsync(admin);
+        await SaveRecipeAsync(admin, bread.Id, 1, new RecipeItemRequest(flour.Id, 1m, Units.Kilogram.Id));
+        await ProduceAsync(admin, bread.Id, 3);
+        var undone = await ProduceAsync(admin, bread.Id, 2);
+        (await admin.PostAsJsonAsync($"/api/product-movements/{undone.Id}/reverse", new ReverseProductMovementRequest(null))).EnsureSuccessStatusCode();
+
+        // Counted 8 kg two days ago; today's productions came after it: only the 3 not reversed are taken out.
+        var opening = await admin.PostAsJsonAsync("/api/inventory/counts", new RecordCountRequest(Guid.NewGuid(),
+            StockCountType.Opening, DaysAgo(2), "conteo de ejemplo", [new(flour.Id, 8m)]));
+        opening.EnsureSuccessStatusCode();
+
+        Assert.Equal(5m, await StockOfAsync(admin, flour.Id));
+        await AssertLedgersAgreeAsync(admin);
     }
 
     private static string Unique(string name) => $"{name} {Guid.NewGuid().ToString("N")[..8]}";

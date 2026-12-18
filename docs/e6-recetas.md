@@ -63,4 +63,17 @@ No hay recetas reales todavía: las pruebas y la E2E usan datos de ejemplo marca
 
 ## 7. Detalles técnicos decididos al implementar
 
-(Se completa al terminar.)
+- **Antes del conteo inicial** la producción no mueve ingredientes (igual que las compras), pero sí guarda versión y costo.
+  Si el conteo inicial se registra con fecha pasada, descuenta en ese momento lo que usaron las producciones posteriores
+  a esa fecha (no revertidas).
+- **Costo de un ingrediente**: promedio ponderado; si todavía no tiene (antes del conteo inicial o ingredientes que no
+  llevan inventario), el último costo de compra. Lo que se descuenta del inventario se valúa al promedio; si no tiene
+  promedio, el costo de esa producción queda incompleto.
+- **Ingredientes que no llevan inventario**: cuentan en el costo, no se descuentan.
+- **Aviso de faltante**: lo ven admin y cajero, solo con el nombre del ingrediente que esta producción dejó en negativo
+  (si ya estaba negativo no se repite).
+- **Producción parcial**: se descuenta la proporción (piezas ÷ rendimiento).
+- **Revertir** regresa cada ingrediente al costo con que salió; una salida que no tenía costo no altera el promedio.
+- **Límite**: a lo más 100 kg, L o piezas de un ingrediente por pieza producida.
+- Editar una receta aún no usada la corrige en el lugar; la versión solo sube cuando ya se usó.
+- El costo de versiones anteriores se muestra con los precios de hoy; cada producción guarda el suyo.

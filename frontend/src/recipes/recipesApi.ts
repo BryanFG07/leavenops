@@ -59,7 +59,7 @@ export interface RecipeCost {
 export interface RecipeInput {
   yieldPieces: number | null
   notes: string | null
-  items: { ingredientId: string; quantity: string | null; unitId: string }[]
+  items: { ingredientId: string | null; quantity: string | null; unitId: string | null }[]
 }
 
 export const recipeKeys = {

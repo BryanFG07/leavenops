@@ -129,6 +129,8 @@ public class RecipesTests(ApiFactory factory)
         var bad = await admin.PutAsJsonAsync($"/api/products/{product.Id}/recipe", new SaveRecipeRequest(10, null, [
             Item(flour.Id, 1m, Units.Liter), Item(flour.Id, 1m, Units.Kilogram), Item(Guid.NewGuid(), 0m, Units.Gram),
             Item(inactive.Id, 1m, Units.Kilogram)]));
+        var perPiece = await admin.PutAsJsonAsync($"/api/products/{product.Id}/recipe",
+            new SaveRecipeRequest(1, null, [Item(flour.Id, 101m, Units.Kilogram)]));
         var missing = await admin.PutAsJsonAsync($"/api/products/{Guid.NewGuid()}/recipe",
             new SaveRecipeRequest(10, null, [Item(flour.Id, 1m, Units.Kilogram)]));
 
@@ -139,6 +141,7 @@ public class RecipesTests(ApiFactory factory)
         Assert.Equal("duplicate", errors["items[1].ingredientId"]);
         Assert.Equal(("not_found", "must_be_positive"), (errors["items[2].ingredientId"], errors["items[2].quantity"]));
         Assert.Equal("inactive", errors["items[3].ingredientId"]);
+        Assert.Equal("too_large", (await ErrorsAsync(perPiece))["items[0].quantity"]);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.GetAsync($"/api/products/{product.Id}/recipe")).StatusCode);
     }

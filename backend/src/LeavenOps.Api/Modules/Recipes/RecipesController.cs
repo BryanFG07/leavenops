@@ -15,6 +15,9 @@ namespace LeavenOps.Api.Modules.Recipes;
 public class RecipesController(AppDbContext db, BusinessClock clock) : ControllerBase
 {
     public const decimal MaxQuantity = 100_000m;
+    // At most 100 base units (kg, L or pieces) per piece produced, so a full production day can never
+    // overflow the stock and cost columns of the ledgers.
+    public const decimal MaxPerPiece = 100m;
 
     // GET /api/products/{productId}/recipe
     // The current version with its cost; 204 when the product has no recipe.
@@ -76,7 +79,7 @@ public class RecipesController(AppDbContext db, BusinessClock clock) : Controlle
         if (request.YieldPieces is not { } yield) ModelState.AddModelError("yieldPieces", "required");
         else if (yield < 1) ModelState.AddModelError("yieldPieces", "must_be_positive");
         else if (yield > Recipe.MaxYield) ModelState.AddModelError("yieldPieces", "too_large");
-        var items = await ValidateItemsAsync(request.Items);
+        var items = await ValidateItemsAsync(request);
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -152,8 +155,9 @@ public class RecipesController(AppDbContext db, BusinessClock clock) : Controlle
 
     private record ValidItem(Ingredient Ingredient, Unit Unit, decimal Quantity, decimal BaseQuantity);
 
-    private async Task<List<ValidItem>?> ValidateItemsAsync(List<RecipeItemRequest>? items)
+    private async Task<List<ValidItem>?> ValidateItemsAsync(SaveRecipeRequest request)
     {
+        var items = request.Items;
         if (items is null || items.Count == 0)
         {
             ModelState.AddModelError("items", "required");
@@ -197,6 +201,10 @@ public class RecipesController(AppDbContext db, BusinessClock clock) : Controlle
             if (ingredient is null || unit is null || quantity is not > 0 || !ModelState.IsValid) continue;
             var baseQuantity = Math.Round(quantity.Value * UnitConverter.FactorTo(unit, ingredient.BaseUnit), 6, MidpointRounding.AwayFromZero);
             if (baseQuantity <= 0) ModelState.AddModelError($"{prefix}.quantity", "too_small");
+            else if (request.YieldPieces is >= 1 and var pieces && baseQuantity / pieces > MaxPerPiece)
+            {
+                ModelState.AddModelError($"{prefix}.quantity", "too_large");
+            }
             else result.Add(new ValidItem(ingredient, unit, quantity.Value, baseQuantity));
         }
         return ModelState.IsValid ? result : null;

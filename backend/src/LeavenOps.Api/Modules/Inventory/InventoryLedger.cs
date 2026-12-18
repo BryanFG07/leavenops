@@ -66,11 +66,12 @@ public class InventoryLedger(AppDbContext db, BusinessClock clock)
         return movement;
     }
 
-    // Undoes a movement with the opposite quantity at its original cost. When the ingredient has no known
-    // average yet, the original was valued at "no cost" too, so the reversal must not invent one.
+    // Undoes a movement with the opposite quantity at its original cost. An exit taken when the ingredient had
+    // no known average was valued at "no cost" (0): its reversal must not bring that 0 into the average, so it
+    // is valued at the current average instead, as is any exit when there is still no average.
     public InventoryMovement Reverse(Ingredient ingredient, InventoryMovement original, Guid userId, string reason) =>
         Record(ingredient, new Entry(MovementType.Reversal, -original.Quantity,
-            ingredient.AverageCost is null && !MovementType.CarriesCost(original.Type) ? null : original.UnitCost,
+            !MovementType.CarriesCost(original.Type) && (ingredient.AverageCost is null || original.UnitCost == 0) ? null : original.UnitCost,
             clock.Today, original.SourceType, original.SourceId, userId, reason, original.Id));
 
     // One serialization point for everything that depends on the opening count (the count itself and

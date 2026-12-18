@@ -190,7 +190,7 @@ function RecipeForm({ product, recipe, onDone }: { product: Product; recipe: Rec
     save.mutate({
       yieldPieces: mode === 'piece' ? 1 : Number(yieldPieces),
       notes: notes.trim() || null,
-      items: lines.map((l) => ({ ingredientId: l.ingredientId, quantity: decimalInput(l.quantity), unitId: l.unitId })),
+      items: lines.map((l) => ({ ingredientId: l.ingredientId || null, quantity: decimalInput(l.quantity), unitId: l.unitId || null })),
     }, { onSuccess: onDone })
   }
 

@@ -11,7 +11,8 @@ namespace LeavenOps.Api.Modules.Inventory;
 // - opening:  stock starts at what was counted, valued at the last known purchase cost;
 //             purchases dated after the count that were captured earlier get their entries now.
 // - periodic: the difference against current stock becomes count_consumption or count_surplus.
-public class StockCounter(AppDbContext db, InventoryLedger ledger, PurchaseInventory purchases, BusinessClock clock)
+public class StockCounter(AppDbContext db, InventoryLedger ledger, PurchaseInventory purchases, BusinessClock clock,
+    LeavenOps.Api.Modules.Recipes.RecipeConsumption recipes)
 {
     public const decimal MaxQuantity = 100_000m;
 
@@ -119,7 +120,11 @@ public class StockCounter(AppDbContext db, InventoryLedger ledger, PurchaseInven
             db.StockCounts.Add(count);
             await db.SaveChangesAsync();
 
-            if (isOpening) await EnterLaterPurchasesAsync(count.CountedOn, userId);
+            if (isOpening)
+            {
+                await EnterLaterPurchasesAsync(count.CountedOn, userId);
+                await recipes.ConsumeLaterProductionsAsync(count.CountedOn, userId);
+            }
 
             await db.SaveChangesAsync();
             await transaction.CommitAsync();

@@ -235,8 +235,8 @@ function TodayMovements() {
                 {formatTime(m.createdAt)} · {m.createdByName}
                 {m.wasteReason && ` · ${wasteReasonLabels[m.wasteReason]}`}
                 {m.notes && ` · ${m.notes}`}
-                {m.recipeVersion && ` · receta v${m.recipeVersion}`}
-                {m.ingredientsCost && ` · ingredientes ${formatMoney(m.ingredientsCost)}`}
+                {m.recipeVersion != null && ` · receta v${m.recipeVersion}`}
+                {m.ingredientsCost != null && ` · ingredientes ${formatMoney(m.ingredientsCost)}`}
                 {m.isReversed && ' · Revertido'}
               </p>
             </div>
