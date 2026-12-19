@@ -32,10 +32,10 @@ Debe decir "Virtualización: Habilitado". Si no, se activa en el BIOS.
 ## Parte 2. Descargar e instalar
 
 1. Abre PowerShell.
-2. Corre esto (cambia `TU-USUARIO` por el dueño del repositorio en GitHub):
+2. Corre esto:
 
 ```powershell
-git clone https://github.com/TU-USUARIO/leavenops.git "$HOME\leavenops-codigo"
+git clone https://github.com/BryanFG07/leavenops.git "$HOME\leavenops-codigo"
 ```
 
 3. Abre la carpeta `C:\Users\TU-USUARIO\leavenops-codigo\ops\local`.
