@@ -30,6 +30,11 @@ docs/
 docker-compose.yml
 ```
 
+## Install on another Windows computer
+
+`ops/local/empaquetar.ps1` builds a package with prebuilt images; the other computer only needs Docker Desktop.
+Step-by-step guide (Spanish): [docs/instalacion-local.md](docs/instalacion-local.md).
+
 ## Run everything with Docker
 
 ```bash

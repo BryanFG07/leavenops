@@ -26,3 +26,7 @@ appsettings.Local.json
 
 # Uploaded receipts in development
 backend/src/LeavenOps.Api/data/
+
+# Local installation: generated packages and the private catalog
+paquete/
+ops/local/catalogo/*.json

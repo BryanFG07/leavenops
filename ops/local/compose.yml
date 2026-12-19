@@ -1,0 +1,64 @@
+# Daily use on ONE Windows computer, at http://localhost:8090. Not reachable from other devices.
+# It has its own project name, database and volumes: nothing is shared with development.
+# Shipped inside the installation package with prebuilt images, so it needs no source code.
+# Do not run it by hand: instalar.ps1 creates the settings it needs (docs/instalacion-local.md).
+name: leavenops_local
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: leavenops
+      POSTGRES_USER: leavenops
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run instalar.ps1}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leavenops -d leavenops"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: leavenops/api:${APP_VERSION:?Run instalar.ps1}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=leavenops;Username=leavenops;Password=${DB_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      # Plain http on this computer only, so the login cookie cannot require https.
+      Auth__RequireSecureCookie: "false"
+      Business__Name: ${BUSINESS_NAME:-LeavenOps}
+      # The installer passes these once, while there are no users; they are never written to disk.
+      Seed__Admin__Name: ${INSTALL_ADMIN_NAME:-}
+      Seed__Admin__Email: ${INSTALL_ADMIN_EMAIL:-}
+      Seed__Admin__Password: ${INSTALL_ADMIN_PASSWORD:-}
+      # Optional ingredients and suppliers, loaded only while both lists are empty.
+      Seed__CatalogFile: /seed/catalog.json
+      Storage__AttachmentsPath: /data/attachments
+    volumes:
+      - attachments:/data/attachments
+      - dataprotection-keys:/home/app/.aspnet/DataProtection-Keys
+      - ./catalogo:/seed:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  web:
+    image: leavenops/web:${APP_VERSION}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8090}:80"
+
+volumes:
+  db-data:
+  attachments:
+  dataprotection-keys:
