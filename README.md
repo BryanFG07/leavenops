@@ -32,7 +32,8 @@ docker-compose.yml
 
 ## Install on another Windows computer
 
-`ops/local/empaquetar.ps1` builds a package with prebuilt images; the other computer only needs Docker Desktop.
+Clone the repository and run `ops/local/Instalar.cmd`; the computer only needs Git and Docker Desktop.
+`ops/local/empaquetar.ps1` builds an offline package with prebuilt images instead.
 Step-by-step guide (Spanish): [docs/instalacion-local.md](docs/instalacion-local.md).
 
 ## Run everything with Docker
