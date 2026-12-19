@@ -1,7 +1,7 @@
 # Daily use on ONE Windows computer, at http://localhost:8090. Not reachable from other devices.
 # It has its own project name, database and volumes: nothing is shared with development.
 # Shipped inside the installation package with prebuilt images, so it needs no source code.
-# Do not run it by hand: instalar.ps1 creates the settings it needs (docs/instalacion-local.md).
+# Do not run it by hand: instalar.ps1 creates the settings it needs (docs/local-installation.md).
 name: leavenops_local
 
 services:

@@ -1,6 +1,6 @@
 namespace LeavenOps.Api.Modules.Sales;
 
-// Pure sale math (section 5.1 of docs/e3-ventas-caja.md). Prices always come from the product,
+// Pure sale math (section 5.1 of docs/e3-sales-cash-register.md). Prices always come from the product,
 // never from the client.
 public static class SaleCalculator
 {

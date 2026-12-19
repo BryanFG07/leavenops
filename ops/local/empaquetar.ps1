@@ -24,7 +24,7 @@ foreach ($name in 'compose.yml', 'comun.ps1', 'instalar.ps1', 'respaldar.ps1', '
     Copy-Item (Join-Path $PSScriptRoot $name) $out
 }
 Copy-Item (Join-Path $PSScriptRoot 'catalogo\README.md') (Join-Path $out 'catalogo')
-Copy-Item (Join-Path $root 'docs\instalacion-local.md') (Join-Path $out 'GUIA.md')
+Copy-Item (Join-Path $root 'docs\es\instalacion-local.md') (Join-Path $out 'GUIA.md')
 [IO.File]::WriteAllText((Join-Path $out 'VERSION'), $version)
 
 Invoke-Checked "$env:SystemRoot\System32\tar.exe" @('-a', '-c', '-f', "$out.zip", '-C', (Join-Path $root 'paquete'), "LeavenOps-$version")

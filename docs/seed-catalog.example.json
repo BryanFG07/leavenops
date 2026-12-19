@@ -1,28 +1,28 @@
 {
   "suppliers": [
     {
-      "name": "Proveedor de ejemplo",
+      "name": "Example supplier",
       "phone": "81 0000 0000"
     }
   ],
   "ingredients": [
     {
-      "name": "Harina de trigo",
+      "name": "Wheat flour",
       "category": "ingredient",
       "baseUnit": "kg"
     },
     {
-      "name": "Leche",
+      "name": "Milk",
       "category": "ingredient",
       "baseUnit": "l"
     },
     {
-      "name": "Huevo",
+      "name": "Egg",
       "category": "ingredient",
       "baseUnit": "pc"
     },
     {
-      "name": "Relleno de fresa",
+      "name": "Strawberry filling",
       "category": "filling",
       "baseUnit": "kg"
     }
