@@ -1,0 +1,30 @@
+# HTTPS certificates come from Let's Encrypt automatically for {$DOMAIN}.
+# With DOMAIN=localhost (local trial) Caddy uses its own internal certificate instead.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle /api/* {
+		# Receipts are limited to 5 MB by the API; leave room for the form fields.
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}

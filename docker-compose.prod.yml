@@ -1,0 +1,86 @@
+# For a future internet server; the local installation uses ops/local instead (docs/instalacion-local.md).
+# Production stack: Caddy (HTTPS) in front of the web and the API; PostgreSQL is never published.
+# Usage on the server:  docker compose -f docker-compose.prod.yml up -d --build
+# Settings come from the .env file next to this one (see .env.production.example).
+name: leavenops
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: leavenops
+      POSTGRES_USER: leavenops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leavenops -d leavenops"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=leavenops;Username=leavenops;Password=${POSTGRES_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Auth__RequireSecureCookie: "true"
+      Business__Name: ${BUSINESS_NAME:-LeavenOps}
+      # Only used on the very first start, while there are no users. Remove ADMIN_PASSWORD afterwards.
+      Seed__Admin__Name: ${ADMIN_NAME:-Administrador}
+      Seed__Admin__Email: ${ADMIN_EMAIL:-}
+      Seed__Admin__Password: ${ADMIN_PASSWORD:-}
+      Storage__AttachmentsPath: /data/attachments
+      Logging__LogLevel__Default: Information
+      Logging__LogLevel__Microsoft.AspNetCore: Warning
+    volumes:
+      - attachments:/data/attachments
+      # Keys that sign the login cookie; kept so an update or restart does not log everyone out.
+      - dataprotection-keys:/home/app/.aspnet/DataProtection-Keys
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    mem_limit: 768m
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    mem_limit: 128m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+      - api
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    mem_limit: 128m
+
+volumes:
+  db-data:
+  attachments:
+  dataprotection-keys:
+  caddy-data:
+  caddy-config:
