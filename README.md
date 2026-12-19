@@ -111,3 +111,7 @@ Migrations are applied on startup when `Database:MigrateOnStartup` is true.
 - Confirmed operations are never edited or deleted; they are reversed with compensating records.
 - The API returns error codes (`invalid_credentials`, `required`, ...); the frontend maps them to Spanish text.
 - State-changing API calls must send the `X-LeavenOps-Client` header (CSRF defense in depth on top of SameSite cookies).
+
+## License
+
+Proprietary, all rights reserved. The code is public for viewing only; see [LICENSE](LICENSE).
