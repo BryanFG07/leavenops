@@ -34,7 +34,7 @@ docker-compose.yml
 
 ## Install on another Windows computer
 
-Install PostgreSQL 16 or newer for Windows, clone the repository and run `ops/local/Instalar.cmd`; the computer also needs Git and Docker Desktop. The database stays outside Docker, so a Docker reset loses no data.
+Clone the repository and run `ops/local/Instalar.cmd`; the computer needs Git and Docker Desktop. The installer offers two options: a PostgreSQL installed on Windows (recommended; a Docker reset loses no data) or everything inside Docker (quicker to try).
 `ops/local/empaquetar.ps1` builds an offline package with prebuilt images instead.
 Step-by-step guide: [docs/local-installation.md](docs/local-installation.md) ([Spanish](docs/es/instalacion-local.md)).
 

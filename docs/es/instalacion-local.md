@@ -4,11 +4,12 @@ El sistema queda en **una sola computadora con Windows**.
 Se abre en el navegador: **http://localhost:8090**
 No se puede abrir desde otros equipos ni desde internet.
 
-Cómo está armado:
+La app siempre corre en Docker. Al instalar eliges dónde guardar los datos:
 
-- **Tus datos** viven en PostgreSQL, instalado como programa normal de Windows.
-- **Los comprobantes** viven en una carpeta normal: `LeavenOps-Datos`.
-- **La app** corre en Docker. Si Docker falla, tus datos no se pierden.
+| Opción | Dónde quedan los datos | Conviene para |
+|---|---|---|
+| **1. PostgreSQL de Windows** (recomendada) | En PostgreSQL, instalado como programa normal, y los comprobantes en la carpeta `LeavenOps-Datos` | El uso diario. Si Docker falla o se resetea, los datos siguen ahí. |
+| **2. Dentro de Docker** | Todo dentro de Docker | Probar rápido. No hay que instalar PostgreSQL, pero un reset de Docker borra los datos que no estén respaldados. |
 
 No necesitas .NET ni Node.
 
@@ -33,7 +34,7 @@ Debe decir "Virtualización: Habilitado". Si no, se activa en el BIOS.
 3. Reinicia si lo pide.
 4. Abre Docker Desktop. Espera a que diga **Engine running**.
 
-### PostgreSQL
+### PostgreSQL (solo para la opción 1)
 
 1. Entra a https://www.postgresql.org/download/windows/ y da clic en **Download the installer**.
 2. Descarga la versión **16 o más nueva** para Windows x86-64.
@@ -60,23 +61,24 @@ git clone https://github.com/BryanFG07/leavenops.git "$HOME\leavenops-codigo"
 3. Abre la carpeta `C:\Users\TU-USUARIO\leavenops-codigo\ops\local`.
 4. Doble clic a **Instalar**.
    Si Windows avisa que protegió tu PC: **Más información → Ejecutar de todas formas**.
-5. Contesta:
-   - Puerto de PostgreSQL: da **Enter** si pusiste 5433.
+5. Elige dónde guardar los datos: escribe **1** (PostgreSQL de Windows) o **2** (dentro de Docker).
+6. Contesta:
+   - Solo opción 1: el puerto de PostgreSQL. Da **Enter** si pusiste 5433.
    - Nombre del negocio, tu nombre y tu correo.
    - Una contraseña de 12 letras o más. Con ella entras al sistema.
-   - La contraseña de `postgres` (Parte 1, paso 5). No se guarda.
-6. Si Windows pide permiso para reiniciar PostgreSQL, acepta.
+   - Solo opción 1: la contraseña de `postgres` (Parte 1, paso 5). No se guarda.
+7. Solo opción 1: si Windows pide permiso para reiniciar PostgreSQL, acepta.
    Es para que solo esta computadora pueda entrar a la base.
-7. Espera el mensaje verde **Listo**. La primera vez puede tardar 10 minutos o más.
-8. Abre **http://localhost:8090** y entra con tu correo.
+8. Espera el mensaje verde **Listo**. La primera vez puede tardar 10 minutos o más.
+9. Abre **http://localhost:8090** y entra con tu correo.
 
 Guarda bien tu contraseña. No queda escrita en ningún archivo.
 
-Quedan tres carpetas. No borres ninguna:
+Quedan estas carpetas. No borres ninguna:
 
 - `leavenops-codigo`: el código descargado. Sirve para actualizar.
 - `LeavenOps`: el sistema instalado y su configuración.
-- `LeavenOps-Datos`: los comprobantes.
+- `LeavenOps-Datos` (solo opción 1): los comprobantes.
 
 ---
 
@@ -105,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File "$HOME\LeavenOps\programar-respaldo.ps1
 ```
 
 - Corre diario a las 9 de la noche. Si la computadora estaba apagada, corre al prenderla.
-- Funciona aunque Docker esté cerrado.
+- Con la opción 1 funciona aunque Docker esté cerrado. Con la opción 2 necesita Docker Desktop abierto.
 - Guarda 14 días.
 - `-CopiarA` también puede ser una USB.
 
@@ -145,13 +147,16 @@ Descarga la versión nueva, respalda y actualiza. Tus datos se conservan y no vu
 
 ## Si Docker falla
 
-Tus datos están fuera de Docker. Puedes reinstalar Docker o usar **Reset to factory defaults**.
+**Opción 1:** tus datos están fuera de Docker. Puedes reinstalar Docker o usar **Reset to factory defaults**.
 
 1. Deja Docker Desktop abierto, en **Engine running**.
 2. En `leavenops-codigo\ops\local`, doble clic a **Instalar**.
 3. Espera el mensaje verde **Listo**.
 
 Tus datos y comprobantes siguen ahí. No hay que restaurar nada.
+
+**Opción 2:** un reset de Docker borra los datos. Antes de resetear, haz un respaldo (Parte 4).
+Después instala otra vez (Parte 2) y restaura el respaldo con `-Aplicar` (Parte 5).
 
 ---
 
@@ -161,9 +166,9 @@ Apaga la computadora normal. No hay que hacer nada antes.
 
 ## Nunca hagas esto
 
-- Desinstalar PostgreSQL → borra todos los datos.
-- Borrar la carpeta `LeavenOps-Datos` → borra los comprobantes.
 - Borrar `LeavenOps\installation.settings` → el sistema ya no puede entrar a su base.
+- Opción 1: desinstalar PostgreSQL → borra todos los datos. Borrar `LeavenOps-Datos` → borra los comprobantes.
+- Opción 2: `docker compose down -v`, **Reset to factory defaults**, **Clean / Purge data** o borrar los volúmenes `leavenops_local` → borra todos los datos.
 
 ---
 
@@ -181,9 +186,10 @@ Apaga la computadora normal. No hay que hacer nada antes.
 
 ---
 
-## Si ya tenías la versión anterior
+## Pasar de Docker a PostgreSQL de Windows
 
-En la versión anterior la base estaba dentro de Docker. Para pasar tus datos:
+Las instalaciones de antes usan la opción 2 y siguen funcionando igual.
+Para pasar tus datos a la opción 1:
 
 1. En `C:\Users\TU-USUARIO\LeavenOps`, doble clic a **Respaldar**. Anota el nombre de la carpeta nueva.
 2. Apaga la versión anterior. En PowerShell:
@@ -193,7 +199,7 @@ docker compose -p leavenops_local stop
 ```
 
 3. Cambia el nombre de la carpeta `LeavenOps` a `LeavenOps-anterior`.
-4. Haz las Partes 1 y 2. Cuando pregunte si ya respaldaste, escribe `SI`.
+4. Haz la parte de PostgreSQL de la Parte 1 y la Parte 2 con la opción **1**. Cuando pregunte si ya respaldaste, escribe `SI`.
 5. Restaura tu respaldo con `-Aplicar` (Parte 5). Está en `LeavenOps-Respaldos`.
 
 Los datos viejos se quedan en Docker sin cambios, por si acaso.
@@ -211,5 +217,5 @@ El formato está en `docs/seed-catalog.example.json` del proyecto.
 ## Sin internet en esa computadora (opcional)
 
 1. En tu PC de desarrollo corre `powershell -ExecutionPolicy Bypass -File ops\local\empaquetar.ps1`.
-2. Copia por USB el .zip de la carpeta `paquete` y extráelo. Copia también el instalador de PostgreSQL.
+2. Copia por USB el .zip de la carpeta `paquete` y extráelo. Con la opción 1, copia también el instalador de PostgreSQL.
 3. Haz la Parte 1 y luego doble clic a **Instalar**. Para actualizar, repite con un paquete nuevo.

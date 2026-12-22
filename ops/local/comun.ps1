@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $Project = if ($env:LEAVENOPS_LOCAL_PROJECT) { $env:LEAVENOPS_LOCAL_PROJECT } else { 'leavenops_local' }
 # The system runs from this folder, so the USB or the downloaded package can be removed after installing.
 $InstallDir = if ($env:LEAVENOPS_LOCAL_HOME) { $env:LEAVENOPS_LOCAL_HOME } else { Join-Path $HOME 'LeavenOps' }
-# Receipts and login keys: normal Windows folders, so they survive a Docker Desktop reset.
+# 'windows' option: receipts and login keys in normal folders, so they survive a Docker Desktop reset.
 $DataDir = if ($env:LEAVENOPS_LOCAL_DATA) { $env:LEAVENOPS_LOCAL_DATA } else { Join-Path $HOME 'LeavenOps-Datos' }
 $Settings = Join-Path $InstallDir 'installation.settings'
 $Tar = Join-Path $env:SystemRoot 'System32\tar.exe'
@@ -15,8 +15,17 @@ function Invoke-Docker {
     if ($LASTEXITCODE -ne 0) { throw "Docker falló (código $LASTEXITCODE). Revisa el mensaje de arriba." }
 }
 
+# Where the database lives: 'windows' (PostgreSQL installed on Windows) or 'docker' (a container).
+# Installations made before this choice existed have no DB_MODE and use Docker.
+function Get-Mode {
+    if ($script:InstallMode) { return $script:InstallMode }
+    $mode = Get-Setting 'DB_MODE'
+    if ($mode) { return $mode } else { return 'docker' }
+}
+
 function Invoke-Compose {
-    Invoke-Docker compose -p $Project --env-file $Settings -f (Join-Path $InstallDir 'compose.yml') @args
+    $file = if ((Get-Mode) -eq 'windows') { 'compose.native.yml' } else { 'compose.yml' }
+    Invoke-Docker compose -p $Project --env-file $Settings -f (Join-Path $InstallDir $file) @args
 }
 
 function Assert-Docker {
@@ -26,9 +35,6 @@ function Assert-Docker {
 
 function Assert-Installed {
     if (-not (Test-Path $Settings)) { throw 'El sistema no está instalado aquí. Corre primero Instalar.' }
-    if (-not (Get-Setting 'DB_PORT')) {
-        throw 'Esta es la instalación anterior, con la base dentro de Docker. Sigue la sección "Si ya tenías la versión anterior" de la guía.'
-    }
 }
 
 # Values are written by the installer as NAME=value, NAME="value" or NAME='value'.

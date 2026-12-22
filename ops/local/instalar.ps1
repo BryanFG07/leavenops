@@ -1,7 +1,8 @@
 ﻿# First installation and later updates. Running it again keeps all the data.
 # It runs from a git clone (builds the images here) or from the offline package (loads prebuilt images).
-# The database lives in a normal PostgreSQL installed on Windows (Part 1 of the guide), outside Docker.
-param([int]$Puerto = 8090)
+# The data lives either in a PostgreSQL installed on Windows (-Base windows, safe from Docker resets) or in a
+# Docker container (-Base docker, quicker to try). Without -Base, the first installation asks.
+param([int]$Puerto = 8090, [ValidateSet('windows', 'docker')][string]$Base)
 . "$PSScriptRoot\comun.ps1"
 Assert-Docker
 
@@ -62,13 +63,59 @@ function Close-ToNetwork {
 }
 
 $first = -not (Test-Path $Settings)
-if ($first) {
-    # A database left by the previous version (inside Docker) must be moved with a backup, not hidden.
-    $volumes = @(Invoke-Docker volume ls --format '{{.Name}}')
+function New-Secret {
+    $bytes = New-Object byte[] 32
+    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $random.GetBytes($bytes)
+    $random.Dispose()
+    return -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
+# The questions every installation asks. The admin password goes to process variables only, never to a file.
+function Read-Owner {
+    $script:business = (Read-Host 'Nombre del negocio').Trim()
+    if (-not $script:business -or $script:business -match '["$\\]') { throw 'Escribe un nombre sin comillas, $ ni diagonal invertida.' }
+    $name = (Read-Host 'Tu nombre').Trim()
+    $email = (Read-Host 'Tu correo (con este vas a entrar)').Trim()
+    if ($email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw 'Ese correo no es válido.' }
+    $one = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña (mínimo 12 caracteres)' -AsSecureString)).Password
+    $two = [Net.NetworkCredential]::new('', (Read-Host 'Repite la contraseña' -AsSecureString)).Password
+    if ($one.Length -lt 12) { throw 'La contraseña debe tener al menos 12 caracteres.' }
+    if ($one -cne $two) { throw 'Las contraseñas no coinciden.' }
+    $env:INSTALL_ADMIN_NAME = $name
+    $env:INSTALL_ADMIN_EMAIL = $email
+    $env:INSTALL_ADMIN_PASSWORD = $one
+}
+
+$first = -not (Test-Path $Settings)
+if ($first -and -not $Base) {
+    Write-Host '¿Dónde guardo los datos?'
+    Write-Host '  1 = PostgreSQL de Windows. Recomendado para el uso diario: si Docker falla, los datos siguen ahí.'
+    Write-Host '  2 = Dentro de Docker. Para probar rápido: no hay que instalar PostgreSQL.'
+    $Base = switch ((Read-Host 'Escribe 1 o 2').Trim()) { '1' { 'windows' } '2' { 'docker' } default { throw 'Escribe 1 o 2.' } }
+}
+$volumes = if ($first) { @(Invoke-Docker volume ls --format '{{.Name}}') } else { @() }
+
+if ($first -and $Base -eq 'docker') {
+    $script:InstallMode = 'docker'
+    # Without its settings, the password of an existing database would be unknown.
     if ($volumes -contains "${Project}_db-data") {
-        Write-Host 'Hay datos de la versión anterior dentro de Docker. Se quedan ahí, sin cambios.' -ForegroundColor Yellow
-        Write-Host 'Para pasarlos, sigue la sección "Si ya tenías la versión anterior" de la guía.'
-        if ((Read-Host '¿Ya hiciste el respaldo de la versión anterior? Escribe SI para seguir') -cne 'SI') {
+        throw "Ya hay una base de datos instalada, pero falta el archivo $Settings. No sigas: recupera ese archivo o pide ayuda. Tus datos no se tocaron."
+    }
+    Read-Owner
+    $dbPassword = New-Secret
+    Import-Images
+    New-Item -ItemType Directory -Force $InstallDir | Out-Null
+    Copy-Program
+    Write-Settings @('DB_MODE=docker', "APP_VERSION=$version", "DB_PASSWORD=$dbPassword", "BUSINESS_NAME=`"$business`"", "LOCAL_PORT=$Puerto")
+}
+elseif ($first) {
+    $script:InstallMode = 'windows'
+    # Data left inside Docker by a "docker" installation must be moved with a backup, not hidden.
+    if ($volumes -contains "${Project}_db-data") {
+        Write-Host 'Hay datos de una instalación dentro de Docker. Se quedan ahí, sin cambios.' -ForegroundColor Yellow
+        Write-Host 'Para pasarlos, sigue la sección "Pasar de Docker a PostgreSQL de Windows" de la guía.'
+        if ((Read-Host '¿Ya hiciste el respaldo de esa instalación? Escribe SI para seguir') -cne 'SI') {
             throw 'Cancelado. No cambió nada.'
         }
     }
@@ -82,15 +129,7 @@ if ($first) {
         throw "El puerto $dbPort es de una base dentro de Docker, no del PostgreSQL de Windows. Usa el puerto que elegiste al instalar PostgreSQL."
     }
 
-    $business = (Read-Host 'Nombre del negocio').Trim()
-    if (-not $business -or $business -match '["$\\]') { throw 'Escribe un nombre sin comillas, $ ni diagonal invertida.' }
-    $name = (Read-Host 'Tu nombre').Trim()
-    $email = (Read-Host 'Tu correo (con este vas a entrar)').Trim()
-    if ($email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw 'Ese correo no es válido.' }
-    $one = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña (mínimo 12 caracteres)' -AsSecureString)).Password
-    $two = [Net.NetworkCredential]::new('', (Read-Host 'Repite la contraseña' -AsSecureString)).Password
-    if ($one.Length -lt 12) { throw 'La contraseña debe tener al menos 12 caracteres.' }
-    if ($one -cne $two) { throw 'Las contraseñas no coinciden.' }
+    Read-Owner
 
     # The postgres password is used once, to create the system's own user and database. It is never saved.
     $superUser = 'postgres'
@@ -116,11 +155,7 @@ if ($first) {
     # The slow step goes before anything is created, so a failed build leaves PostgreSQL untouched.
     Import-Images
 
-    $bytes = New-Object byte[] 32
-    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
-    $random.GetBytes($bytes)
-    $random.Dispose()
-    $dbPassword = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+    $dbPassword = New-Secret
     $env:PGPASSWORD = $superPassword
     try {
         # CREATEDB lets backups be tested in a temporary database next to the real one.
@@ -137,20 +172,26 @@ if ($first) {
     $keys = Join-Path $DataDir 'llaves'
     New-Item -ItemType Directory -Force $InstallDir, $attachments, $keys | Out-Null
     Copy-Program
-    Write-Settings @("APP_VERSION=$version", "DB_PORT=$dbPort", "DB_NAME=$dbName", "DB_PASSWORD=$dbPassword",
+    Write-Settings @('DB_MODE=windows', "APP_VERSION=$version", "DB_PORT=$dbPort", "DB_NAME=$dbName", "DB_PASSWORD=$dbPassword",
         "BUSINESS_NAME=`"$business`"", "LOCAL_PORT=$Puerto", "ATTACHMENTS_DIR='$attachments'", "KEYS_DIR='$keys'")
-
-    # Process variables only: the admin password never reaches a file.
-    $env:INSTALL_ADMIN_NAME = $name
-    $env:INSTALL_ADMIN_EMAIL = $email
-    $env:INSTALL_ADMIN_PASSWORD = $one
 }
 else {
     Assert-Installed
+    if ($Base -and $Base -ne (Get-Mode)) { throw "Ya está instalado con la opción $(Get-Mode). Para cambiar, sigue la guía." }
     Write-Host 'Ya está instalado: se respalda y se actualiza. Tus datos se conservan.'
-    & (Join-Path $InstallDir 'respaldar.ps1')
-    # After a Docker Desktop reset the folders are still there; this only covers a deleted one.
-    New-Item -ItemType Directory -Force (Get-Setting 'ATTACHMENTS_DIR'), (Get-Setting 'KEYS_DIR') | Out-Null
+    if ((Get-Mode) -eq 'windows') { & (Join-Path $PSScriptRoot 'respaldar.ps1') }
+    elseif (@(Invoke-Docker volume ls --format '{{.Name}}') -contains "${Project}_db-data") {
+        & (Join-Path $PSScriptRoot 'respaldar.ps1')
+    }
+    else {
+        # A Docker Desktop reset deleted the data; the settings survived, so the system comes back empty.
+        Write-Host 'Los datos que estaban en Docker ya no existen (¿se reseteó Docker?). Lo instalo vacío.' -ForegroundColor Yellow
+        Write-Host 'Al terminar, restaura tu último respaldo con -Aplicar (Parte 5 de la guía).' -ForegroundColor Yellow
+    }
+    if ((Get-Mode) -eq 'windows') {
+        # After a Docker Desktop reset the folders are still there; this only covers a deleted one.
+        New-Item -ItemType Directory -Force (Get-Setting 'ATTACHMENTS_DIR'), (Get-Setting 'KEYS_DIR') | Out-Null
+    }
     Import-Images
     Copy-Program
     Write-Settings @(Get-Content $Settings -Encoding UTF8 | ForEach-Object { if ($_ -like 'APP_VERSION=*') { "APP_VERSION=$version" } else { $_ } })

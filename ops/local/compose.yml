@@ -1,20 +1,35 @@
-# Daily use on ONE Windows computer, at http://localhost:8090. Not reachable from other devices.
-# The database is a normal PostgreSQL installed on Windows, outside Docker, and receipts live in a normal
-# Windows folder. If Docker Desktop breaks or is reset, only these two containers are lost: running the
-# installer again recreates them and no data is lost.
-# Do not run it by hand: the installer (instalar.ps1) creates the settings it needs (docs/local-installation.md).
+# Daily use on ONE computer, at http://localhost:8090. Not reachable from other devices.
+# "Docker" option: the database runs in a container too. Quick to try, but a Docker Desktop reset or
+# "docker compose down -v" deletes the data; backups are the only copy outside Docker.
+# The "Windows" option uses compose.native.yml instead. Do not run either by hand: the installer creates the settings.
 name: leavenops_local
 
 services:
-  api:
-    image: leavenops/api:${APP_VERSION:?Run the installer}
-    pull_policy: never
+  db:
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
+      POSTGRES_DB: leavenops
+      POSTGRES_USER: leavenops
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run instalar.ps1}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leavenops -d leavenops"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: leavenops/api:${APP_VERSION:?Run instalar.ps1}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
       ASPNETCORE_ENVIRONMENT: Production
-      # Docker Desktop forwards host.docker.internal to this computer's loopback, so PostgreSQL can
-      # listen on localhost only and stay closed to the network.
-      ConnectionStrings__Default: Host=host.docker.internal;Port=${DB_PORT:?Run the installer};Database=${DB_NAME:?Run the installer};Username=${DB_NAME};Password=${DB_PASSWORD:?Run the installer}
+      ConnectionStrings__Default: Host=db;Port=5432;Database=leavenops;Username=leavenops;Password=${DB_PASSWORD}
       Database__MigrateOnStartup: "true"
       # Plain http on this computer only, so the login cookie cannot require https.
       Auth__RequireSecureCookie: "false"
@@ -27,13 +42,8 @@ services:
       Seed__CatalogFile: /seed/catalog.json
       Storage__AttachmentsPath: /data/attachments
     volumes:
-      - type: bind
-        source: ${ATTACHMENTS_DIR:?Run the installer}
-        target: /data/attachments
-      # Login cookie keys: kept outside Docker so a reset does not sign everybody out.
-      - type: bind
-        source: ${KEYS_DIR:?Run the installer}
-        target: /home/app/.aspnet/DataProtection-Keys
+      - attachments:/data/attachments
+      - dataprotection-keys:/home/app/.aspnet/DataProtection-Keys
       - ./catalogo:/seed:ro
     logging:
       driver: json-file
@@ -47,3 +57,8 @@ services:
       - api
     ports:
       - "127.0.0.1:${LOCAL_PORT:-8090}:80"
+
+volumes:
+  db-data:
+  attachments:
+  dataprotection-keys:

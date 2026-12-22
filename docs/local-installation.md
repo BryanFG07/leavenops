@@ -6,11 +6,12 @@ The system lives on **a single Windows computer**.
 It opens in the browser at **http://localhost:8090**.
 It cannot be opened from other devices or from the internet.
 
-How it is built:
+The app always runs in Docker. When installing, you choose where the data lives:
 
-- **Your data** lives in PostgreSQL, installed as a normal Windows program.
-- **Receipts** live in a normal folder: `LeavenOps-Datos`.
-- **The app** runs in Docker. If Docker breaks, no data is lost.
+| Option | Where the data lives | Best for |
+|---|---|---|
+| **1. Windows PostgreSQL** (recommended) | In PostgreSQL, installed as a normal program, with receipts in the `LeavenOps-Datos` folder | Daily use. If Docker breaks or is reset, the data is still there. |
+| **2. Inside Docker** | Everything inside Docker | A quick try. No PostgreSQL to install, but a Docker reset deletes any data not backed up. |
 
 .NET and Node are not needed. The installer and the app speak Spanish.
 
@@ -35,7 +36,7 @@ It must say "Virtualization: Enabled". If not, turn it on in the BIOS.
 3. Restart if asked.
 4. Open Docker Desktop and wait for **Engine running**.
 
-### PostgreSQL
+### PostgreSQL (option 1 only)
 
 1. Go to https://www.postgresql.org/download/windows/ and click **Download the installer**.
 2. Download version **16 or newer** for Windows x86-64.
@@ -62,23 +63,24 @@ git clone https://github.com/BryanFG07/leavenops.git "$HOME\leavenops-codigo"
 3. Open the folder `C:\Users\YOUR-USER\leavenops-codigo\ops\local`.
 4. Double-click **Instalar**.
    If Windows says it protected your PC: **More info → Run anyway**.
-5. Answer:
-   - PostgreSQL port: press **Enter** if you used 5433.
+5. Choose where the data lives: type **1** (Windows PostgreSQL) or **2** (inside Docker).
+6. Answer:
+   - Option 1 only: the PostgreSQL port. Press **Enter** if you used 5433.
    - Business name, your name and your email.
    - A password of 12 characters or more. You sign in with it.
-   - The `postgres` password (Part 1, step 5). It is not saved.
-6. If Windows asks for permission to restart PostgreSQL, accept.
+   - Option 1 only: the `postgres` password (Part 1, step 5). It is not saved.
+7. Option 1 only: if Windows asks for permission to restart PostgreSQL, accept.
    This makes the database reachable from this computer only.
-7. Wait for the green **Listo** message. The first time may take 10 minutes or more.
-8. Open **http://localhost:8090** and sign in with your email.
+8. Wait for the green **Listo** message. The first time may take 10 minutes or more.
+9. Open **http://localhost:8090** and sign in with your email.
 
 Keep your password safe. It is not written to any file.
 
-Three folders remain. Do not delete any of them:
+These folders remain. Do not delete any of them:
 
 - `leavenops-codigo`: the downloaded code, used for updates.
 - `LeavenOps`: the installed system and its settings.
-- `LeavenOps-Datos`: the receipts.
+- `LeavenOps-Datos` (option 1 only): the receipts.
 
 ---
 
@@ -107,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File "$HOME\LeavenOps\programar-respaldo.ps1
 ```
 
 - It runs every day at 9 pm. If the computer was off, it runs when it is turned on.
-- It works even when Docker is closed.
+- With option 1 it works even when Docker is closed. With option 2 Docker Desktop must be open.
 - It keeps 14 days.
 - `-CopiarA` (copy to) can also be a USB drive.
 
@@ -147,13 +149,16 @@ It downloads the new version, backs up and updates. Your data is kept and no pas
 
 ## If Docker breaks
 
-Your data is outside Docker. You can reinstall Docker or use **Reset to factory defaults**.
+**Option 1:** your data is outside Docker. You can reinstall Docker or use **Reset to factory defaults**.
 
 1. Keep Docker Desktop open, in **Engine running**.
 2. In `leavenops-codigo\ops\local`, double-click **Instalar**.
 3. Wait for the green **Listo** message.
 
 Your data and receipts are still there. Nothing has to be restored.
+
+**Option 2:** a Docker reset deletes the data. Make a backup first (Part 4).
+Then install again (Part 2) and restore the backup with `-Aplicar` (Part 5).
 
 ---
 
@@ -163,9 +168,9 @@ Shut the computer down as usual. Nothing has to be done first.
 
 ## Never do this
 
-- Uninstall PostgreSQL → deletes all the data.
-- Delete the `LeavenOps-Datos` folder → deletes the receipts.
 - Delete `LeavenOps\installation.settings` → the system can no longer open its database.
+- Option 1: uninstall PostgreSQL → deletes all the data. Delete `LeavenOps-Datos` → deletes the receipts.
+- Option 2: `docker compose down -v`, **Reset to factory defaults**, **Clean / Purge data**, or deleting the `leavenops_local` volumes → deletes all the data.
 
 ---
 
@@ -183,9 +188,10 @@ Shut the computer down as usual. Nothing has to be done first.
 
 ---
 
-## If you had the previous version
+## Move from Docker to Windows PostgreSQL
 
-In the previous version the database lived inside Docker. To move your data:
+Earlier installations use option 2 and keep working as before.
+To move your data to option 1:
 
 1. In `C:\Users\YOUR-USER\LeavenOps`, double-click **Respaldar**. Write down the name of the new folder.
 2. Stop the previous version. In PowerShell:
@@ -195,7 +201,7 @@ docker compose -p leavenops_local stop
 ```
 
 3. Rename the `LeavenOps` folder to `LeavenOps-anterior`.
-4. Do Parts 1 and 2. When asked whether you made the backup, type `SI`.
+4. Do the PostgreSQL steps of Part 1, then Part 2 with option **1**. When asked whether you made the backup, type `SI`.
 5. Restore your backup with `-Aplicar` (Part 5). It is in `LeavenOps-Respaldos`.
 
 The old data stays in Docker, unchanged, just in case.
@@ -212,5 +218,5 @@ The format is in [seed-catalog.example.json](seed-catalog.example.json).
 ## No internet on that computer (optional)
 
 1. On your development PC run `powershell -ExecutionPolicy Bypass -File ops\local\empaquetar.ps1`.
-2. Copy the .zip from the `paquete` folder with a USB drive and extract it. Copy the PostgreSQL installer too.
+2. Copy the .zip from the `paquete` folder with a USB drive and extract it. With option 1, copy the PostgreSQL installer too.
 3. Do Part 1, then double-click **Instalar**. To update, repeat with a new package.
