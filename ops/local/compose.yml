@@ -1,7 +1,7 @@
-# Daily use on ONE Windows computer, at http://localhost:8090. Not reachable from other devices.
-# It has its own project name, database and volumes: nothing is shared with development.
-# Shipped inside the installation package with prebuilt images, so it needs no source code.
-# Do not run it by hand: instalar.ps1 creates the settings it needs (docs/local-installation.md).
+# Daily use on ONE computer, at http://localhost:8090. Not reachable from other devices.
+# "Docker" option: the database runs in a container too. Quick to try, but a Docker Desktop reset or
+# "docker compose down -v" deletes the data; backups are the only copy outside Docker.
+# The "Windows" option uses compose.native.yml instead. Do not run either by hand: the installer creates the settings.
 name: leavenops_local
 
 services:

@@ -80,7 +80,7 @@ Stock is never typed in or overwritten. Every change is a row in an insert-only 
 ## Where it runs
 
 - **Development**: PostgreSQL in Docker, API and web on the host. See the [stack guide](stack-guide.md).
-- **One local computer**: separate Compose project, database and volumes, reachable only at `localhost`. See the [installation guide](local-installation.md).
+- **One local computer**: the app runs in Docker, reachable only at `localhost`. The data lives either in a native Windows PostgreSQL listening on localhost only, with receipts in a normal folder (a Docker reset loses no data), or inside Docker. See the [installation guide](local-installation.md).
 - **Internet server**: `docker-compose.prod.yml` and `ops/backup.sh` are prepared for later. They have not been tested end to end.
 
 ## Design documents

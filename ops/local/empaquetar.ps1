@@ -20,7 +20,7 @@ Invoke-Checked docker @('build', '--platform', 'linux/amd64', '-t', "leavenops/w
 Invoke-Checked docker @('save', '-o', (Join-Path $out 'imagenes.tar'), "leavenops/api:$version", "leavenops/web:$version", 'postgres:16-alpine')
 
 # Listed one by one so a private file in this folder can never slip into the package.
-foreach ($name in 'compose.yml', 'comun.ps1', 'instalar.ps1', 'respaldar.ps1', 'restaurar.ps1', 'programar-respaldo.ps1', 'Instalar.cmd', 'Respaldar.cmd') {
+foreach ($name in 'compose.yml', 'compose.native.yml', 'comun.ps1', 'instalar.ps1', 'respaldar.ps1', 'restaurar.ps1', 'programar-respaldo.ps1', 'Instalar.cmd', 'Respaldar.cmd') {
     Copy-Item (Join-Path $PSScriptRoot $name) $out
 }
 Copy-Item (Join-Path $PSScriptRoot 'catalogo\README.md') (Join-Path $out 'catalogo')
