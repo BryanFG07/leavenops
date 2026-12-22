@@ -1,4 +1,5 @@
 ﻿# Backup: database + receipts, in one folder per run. Old backups made by this script are pruned.
+# It uses PostgreSQL's own tools on Windows, so it works even when Docker Desktop is closed or broken.
 param(
     [string]$Carpeta = $(if ($env:LEAVENOPS_LOCAL_BACKUPS) { $env:LEAVENOPS_LOCAL_BACKUPS } else { Join-Path $HOME 'LeavenOps-Respaldos' }),
     # Optional second copy: a OneDrive or Google Drive folder, or a USB drive.
@@ -6,7 +7,7 @@ param(
     [ValidateRange(1, 3650)][int]$Dias = 14
 )
 . "$PSScriptRoot\comun.ps1"
-Assert-Ready -Installed
+Assert-Installed
 
 $pattern = '^\d{4}-\d{2}-\d{2}_\d{6}$'
 function Remove-OldBackups([string]$Folder) {
@@ -21,15 +22,17 @@ $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
 $target = Join-Path $Carpeta $stamp
 $partial = "$target.incompleto"
 New-Item -ItemType Directory -Force $partial | Out-Null
+$dump = Join-Path $partial 'base.dump'
 
-# Written inside the containers and copied out: PowerShell 5.1 corrupts binary output in pipes.
-Invoke-Compose exec -T db pg_dump -U leavenops -d leavenops -Fc -f /tmp/backup.dump
-Invoke-Compose exec -T db pg_restore --list /tmp/backup.dump | Out-Null
-Invoke-Compose cp db:/tmp/backup.dump (Join-Path $partial 'base.dump')
-Invoke-Compose exec -T db rm /tmp/backup.dump
-Invoke-Compose exec -T api tar czf /tmp/receipts.tar.gz -C /data/attachments .
-Invoke-Compose cp api:/tmp/receipts.tar.gz (Join-Path $partial 'comprobantes.tar.gz')
-Invoke-Compose exec -T api rm /tmp/receipts.tar.gz
+Use-AppPassword
+try {
+    Invoke-Pg pg_dump @('-h', 'localhost', '-p', (Get-Setting 'DB_PORT'), '-U', (Get-Setting 'DB_NAME'), '-d', (Get-Setting 'DB_NAME'), '-Fc', '-f', $dump)
+}
+finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+# Proves the file can be read back before it counts as a backup.
+Invoke-Pg pg_restore @('--list', $dump) | Out-Null
+& $Tar -czf (Join-Path $partial 'comprobantes.tar.gz') -C (Get-Setting 'ATTACHMENTS_DIR') .
+if ($LASTEXITCODE -ne 0) { throw 'No se pudieron copiar los comprobantes. El respaldo no se terminó.' }
 
 # The final name only exists once the backup is complete.
 Rename-Item $partial $stamp

@@ -17,7 +17,7 @@ $out = Join-Path $root "paquete\LeavenOps-$version"
 New-Item -ItemType Directory -Force (Join-Path $out 'catalogo') | Out-Null
 Invoke-Checked docker @('build', '--platform', 'linux/amd64', '-t', "leavenops/api:$version", (Join-Path $root 'backend'))
 Invoke-Checked docker @('build', '--platform', 'linux/amd64', '-t', "leavenops/web:$version", (Join-Path $root 'frontend'))
-Invoke-Checked docker @('save', '-o', (Join-Path $out 'imagenes.tar'), "leavenops/api:$version", "leavenops/web:$version", 'postgres:16-alpine')
+Invoke-Checked docker @('save', '-o', (Join-Path $out 'imagenes.tar'), "leavenops/api:$version", "leavenops/web:$version")
 
 # Listed one by one so a private file in this folder can never slip into the package.
 foreach ($name in 'compose.yml', 'comun.ps1', 'instalar.ps1', 'respaldar.ps1', 'restaurar.ps1', 'programar-respaldo.ps1', 'Instalar.cmd', 'Respaldar.cmd') {

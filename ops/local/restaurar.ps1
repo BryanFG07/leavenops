@@ -1,48 +1,55 @@
-﻿# Restores a folder made by respaldar.ps1.
+﻿# Restores a folder made by respaldar.ps1 (this version or the previous one, with the database in Docker).
 # Without -Aplicar it only tests the backup in a temporary database; the real data is not touched.
 param(
     [Parameter(Mandatory)][string]$Respaldo,
     [switch]$Aplicar
 )
 . "$PSScriptRoot\comun.ps1"
-Assert-Ready -Installed
+Assert-Installed
 
 $dump = Join-Path $Respaldo 'base.dump'
 $receipts = Join-Path $Respaldo 'comprobantes.tar.gz'
 if (-not (Test-Path $dump) -or -not (Test-Path $receipts)) { throw "Esa carpeta no es un respaldo completo: $Respaldo" }
+& $Tar -tzf $receipts | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'El archivo de comprobantes del respaldo está dañado.' }
 
-function Invoke-Sql([string]$Database, [string]$Sql) {
-    Invoke-Compose exec -T db psql -U leavenops -d $Database -v ON_ERROR_STOP=1 -tA -c $Sql
-}
+$db = Get-Setting 'DB_NAME'
+$scratch = "${db}_restore"
 
 if ($Aplicar) {
+    # The system has to be stopped while its database is swapped.
+    Assert-Docker
     Write-Host 'Esto REEMPLAZA los datos de hoy con los del respaldo.' -ForegroundColor Yellow
     if ((Read-Host 'Escribe RESTAURAR para seguir') -cne 'RESTAURAR') { Write-Host 'Cancelado. No cambió nada.'; return }
     Write-Host 'Primero respaldo lo que hay ahora...'
     & "$PSScriptRoot\respaldar.ps1"
 }
 
-# Always restored next to the real database first, so a bad backup cannot damage it.
-Invoke-Compose cp $dump db:/tmp/restore.dump
-Invoke-Compose cp $receipts api:/tmp/restore.tar.gz
-Invoke-Compose exec -T api tar tzf /tmp/restore.tar.gz | Out-Null
-Invoke-Sql postgres 'DROP DATABASE IF EXISTS leavenops_restore'
-Invoke-Sql postgres 'CREATE DATABASE leavenops_restore'
-Invoke-Compose exec -T db pg_restore -U leavenops -d leavenops_restore --no-owner --exit-on-error /tmp/restore.dump
-Invoke-Compose exec -T db rm /tmp/restore.dump
-Write-Host "Usuarios: $(Invoke-Sql leavenops_restore 'SELECT count(*) FROM users') · Ventas: $(Invoke-Sql leavenops_restore 'SELECT count(*) FROM sales') · Compras: $(Invoke-Sql leavenops_restore 'SELECT count(*) FROM purchases')"
+Use-AppPassword
+try {
+    # Always restored next to the real database first, so a bad backup cannot damage it.
+    Invoke-AppSql postgres "DROP DATABASE IF EXISTS $scratch" | Out-Null
+    Invoke-AppSql postgres "CREATE DATABASE $scratch" | Out-Null
+    Invoke-Pg pg_restore @('-h', 'localhost', '-p', (Get-Setting 'DB_PORT'), '-U', $db, '-d', $scratch, '--no-owner', '--no-acl', '--exit-on-error', $dump)
+    Write-Host "Usuarios: $(Invoke-AppSql $scratch 'SELECT count(*) FROM users') · Ventas: $(Invoke-AppSql $scratch 'SELECT count(*) FROM sales') · Compras: $(Invoke-AppSql $scratch 'SELECT count(*) FROM purchases')"
 
-if (-not $Aplicar) {
-    Invoke-Sql postgres 'DROP DATABASE leavenops_restore'
-    Invoke-Compose exec -T --user root api rm /tmp/restore.tar.gz
-    Write-Host 'El respaldo sirve. Tus datos de hoy no se tocaron.' -ForegroundColor Green
-    return
+    if (-not $Aplicar) {
+        Invoke-AppSql postgres "DROP DATABASE $scratch" | Out-Null
+        Write-Host 'El respaldo sirve. Tus datos de hoy no se tocaron.' -ForegroundColor Green
+        return
+    }
+
+    Invoke-Compose stop api
+    Invoke-AppSql postgres "DROP DATABASE $db WITH (FORCE)" | Out-Null
+    Invoke-AppSql postgres "ALTER DATABASE $scratch RENAME TO $db" | Out-Null
+    Invoke-AppSql postgres "REVOKE ALL ON DATABASE $db FROM PUBLIC" | Out-Null
 }
+finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
 
-Invoke-Compose stop api
-Invoke-Sql postgres 'DROP DATABASE leavenops WITH (FORCE)'
-Invoke-Sql postgres 'ALTER DATABASE leavenops_restore RENAME TO leavenops'
+$attachments = Get-Setting 'ATTACHMENTS_DIR'
+Get-ChildItem $attachments -Force | Remove-Item -Recurse -Force
+& $Tar -xzf $receipts -C $attachments
+if ($LASTEXITCODE -ne 0) { throw 'La base se restauró, pero no los comprobantes. Pide ayuda antes de usar el sistema.' }
 Invoke-Compose start api
 Wait-System
-Invoke-Compose exec -T --user root api sh -c 'find /data/attachments -mindepth 1 -delete && tar xzf /tmp/restore.tar.gz -C /data/attachments && chown -R $APP_UID /data/attachments && rm /tmp/restore.tar.gz'
 Write-Host "Listo. Se restauró el respaldo. Abre http://localhost:$(Get-Port)" -ForegroundColor Green

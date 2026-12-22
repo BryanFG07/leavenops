@@ -4,7 +4,13 @@ El sistema queda en **una sola computadora con Windows**.
 Se abre en el navegador: **http://localhost:8090**
 No se puede abrir desde otros equipos ni desde internet.
 
-Todo corre en Docker. No necesitas .NET ni Node.
+Cómo está armado:
+
+- **Tus datos** viven en PostgreSQL, instalado como programa normal de Windows.
+- **Los comprobantes** viven en una carpeta normal: `LeavenOps-Datos`.
+- **La app** corre en Docker. Si Docker falla, tus datos no se pierden.
+
+No necesitas .NET ni Node.
 
 ---
 
@@ -27,6 +33,19 @@ Debe decir "Virtualización: Habilitado". Si no, se activa en el BIOS.
 3. Reinicia si lo pide.
 4. Abre Docker Desktop. Espera a que diga **Engine running**.
 
+### PostgreSQL
+
+1. Entra a https://www.postgresql.org/download/windows/ y da clic en **Download the installer**.
+2. Descarga la versión **16 o más nueva** para Windows x86-64.
+3. Abre el instalador. En casi todo da **Next**.
+4. En **Select Components**, quita la marca de **Stack Builder**. Lo demás déjalo marcado.
+5. En **Password**, escribe una contraseña para el usuario `postgres`.
+   **Guárdala en un lugar seguro.** El instalador de LeavenOps te la pide una vez.
+6. En **Port**, escribe **5433**.
+7. Al terminar, si te ofrece abrir Stack Builder, quita la marca y da **Finish**.
+
+PostgreSQL arranca solo cada vez que prendes la computadora.
+
 ---
 
 ## Parte 2. Descargar e instalar
@@ -41,16 +60,23 @@ git clone https://github.com/BryanFG07/leavenops.git "$HOME\leavenops-codigo"
 3. Abre la carpeta `C:\Users\TU-USUARIO\leavenops-codigo\ops\local`.
 4. Doble clic a **Instalar**.
    Si Windows avisa que protegió tu PC: **Más información → Ejecutar de todas formas**.
-5. Contesta: nombre del negocio, tu nombre, tu correo y una contraseña de 12 letras o más.
-6. Espera el mensaje verde **Listo**. La primera vez puede tardar 10 minutos o más.
-7. Abre **http://localhost:8090** y entra con tu correo.
+5. Contesta:
+   - Puerto de PostgreSQL: da **Enter** si pusiste 5433.
+   - Nombre del negocio, tu nombre y tu correo.
+   - Una contraseña de 12 letras o más. Con ella entras al sistema.
+   - La contraseña de `postgres` (Parte 1, paso 5). No se guarda.
+6. Si Windows pide permiso para reiniciar PostgreSQL, acepta.
+   Es para que solo esta computadora pueda entrar a la base.
+7. Espera el mensaje verde **Listo**. La primera vez puede tardar 10 minutos o más.
+8. Abre **http://localhost:8090** y entra con tu correo.
 
-Guarda bien la contraseña. No queda escrita en ningún archivo.
+Guarda bien tu contraseña. No queda escrita en ningún archivo.
 
-Quedan dos carpetas. No borres ninguna:
+Quedan tres carpetas. No borres ninguna:
 
 - `leavenops-codigo`: el código descargado. Sirve para actualizar.
-- `LeavenOps`: el sistema instalado.
+- `LeavenOps`: el sistema instalado y su configuración.
+- `LeavenOps-Datos`: los comprobantes.
 
 ---
 
@@ -72,16 +98,16 @@ Se guarda en `C:\Users\TU-USUARIO\LeavenOps-Respaldos`.
 **Respaldo automático:**
 
 1. Abre PowerShell.
-2. Corre esto (cambia la carpeta de OneDrive por la tuya; debe existir):
+2. Corre esto. Cambia la carpeta por la tuya de Google Drive o de OneDrive; debe existir:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "$HOME\LeavenOps\programar-respaldo.ps1" -Hora 21:00 -CopiarA "$HOME\OneDrive\Respaldos"
+powershell -ExecutionPolicy Bypass -File "$HOME\LeavenOps\programar-respaldo.ps1" -Hora 21:00 -CopiarA "G:\Mi unidad\Respaldos LeavenOps"
 ```
 
 - Corre diario a las 9 de la noche. Si la computadora estaba apagada, corre al prenderla.
-- Necesita Docker Desktop abierto.
+- Funciona aunque Docker esté cerrado.
 - Guarda 14 días.
-- `-CopiarA` también puede ser una USB o una carpeta de Google Drive.
+- `-CopiarA` también puede ser una USB.
 
 **Importante:** sin la segunda copia, si se daña el disco pierdes todo.
 La copia **no va cifrada**: lleva ventas, gastos y usuarios. No compartas esa carpeta.
@@ -103,7 +129,7 @@ Debe decir **El respaldo sirve**. Hazlo una vez al mes.
 **Restaurar de verdad** (reemplaza los datos de hoy): lo mismo, con `-Aplicar` al final.
 Te pide escribir `RESTAURAR` y antes respalda lo que hay.
 
-**Si se descompuso la computadora:** haz la Parte 2 en otra, copia ahí la carpeta del respaldo y restaura con `-Aplicar`.
+**Si se descompuso la computadora:** haz las Partes 1 y 2 en otra, copia ahí la carpeta del respaldo y restaura con `-Aplicar`.
 Entras con el correo y la contraseña de **antes**, porque los usuarios vienen en el respaldo.
 
 ---
@@ -113,7 +139,19 @@ Entras con el correo y la contraseña de **antes**, porque los usuarios vienen e
 1. Abre la carpeta `leavenops-codigo\ops\local`.
 2. Doble clic a **Actualizar**.
 
-Descarga la versión nueva, respalda y actualiza. Tus datos se conservan y no vuelve a pedir contraseña.
+Descarga la versión nueva, respalda y actualiza. Tus datos se conservan y no vuelve a pedir contraseñas.
+
+---
+
+## Si Docker falla
+
+Tus datos están fuera de Docker. Puedes reinstalar Docker o usar **Reset to factory defaults**.
+
+1. Deja Docker Desktop abierto, en **Engine running**.
+2. En `leavenops-codigo\ops\local`, doble clic a **Instalar**.
+3. Espera el mensaje verde **Listo**.
+
+Tus datos y comprobantes siguen ahí. No hay que restaurar nada.
 
 ---
 
@@ -123,8 +161,9 @@ Apaga la computadora normal. No hay que hacer nada antes.
 
 ## Nunca hagas esto
 
-- `docker compose down -v` → borra todos los datos.
-- En Docker Desktop: **Reset to factory defaults**, **Clean / Purge data** o borrar los volúmenes `leavenops_local` → borra todos los datos.
+- Desinstalar PostgreSQL → borra todos los datos.
+- Borrar la carpeta `LeavenOps-Datos` → borra los comprobantes.
+- Borrar `LeavenOps\installation.settings` → el sistema ya no puede entrar a su base.
 
 ---
 
@@ -133,9 +172,31 @@ Apaga la computadora normal. No hay que hacer nada antes.
 | Qué pasa | Qué hacer |
 |---|---|
 | "Docker Desktop no está abierto" | Ábrelo, espera **Engine running** e intenta otra vez. |
+| "No encontré PostgreSQL" | Haz la parte de PostgreSQL de la Parte 1. |
+| "PostgreSQL no responde en el puerto" | Revisa el puerto que pusiste al instalar PostgreSQL y escríbelo cuando te lo pregunte. |
+| "La contraseña de postgres no es correcta" | Escribe la de la Parte 1, paso 5. |
 | La página no abre | Espera 2 minutos. Luego reinicia la computadora. |
 | Sigue sin abrir | Corre `docker logs leavenops_local-api-1` y manda lo que salga. |
 | Dice que el puerto está ocupado | En `LeavenOps\installation.settings` cambia `LOCAL_PORT=8090` por `8095`. Dale doble clic a **Instalar** otra vez. |
+
+---
+
+## Si ya tenías la versión anterior
+
+En la versión anterior la base estaba dentro de Docker. Para pasar tus datos:
+
+1. En `C:\Users\TU-USUARIO\LeavenOps`, doble clic a **Respaldar**. Anota el nombre de la carpeta nueva.
+2. Apaga la versión anterior. En PowerShell:
+
+```powershell
+docker compose -p leavenops_local stop
+```
+
+3. Cambia el nombre de la carpeta `LeavenOps` a `LeavenOps-anterior`.
+4. Haz las Partes 1 y 2. Cuando pregunte si ya respaldaste, escribe `SI`.
+5. Restaura tu respaldo con `-Aplicar` (Parte 5). Está en `LeavenOps-Respaldos`.
+
+Los datos viejos se quedan en Docker sin cambios, por si acaso.
 
 ---
 
@@ -150,5 +211,5 @@ El formato está en `docs/seed-catalog.example.json` del proyecto.
 ## Sin internet en esa computadora (opcional)
 
 1. En tu PC de desarrollo corre `powershell -ExecutionPolicy Bypass -File ops\local\empaquetar.ps1`.
-2. Copia por USB el .zip de la carpeta `paquete` y extráelo.
-3. Doble clic a **Instalar**. Para actualizar, repite con un paquete nuevo.
+2. Copia por USB el .zip de la carpeta `paquete` y extráelo. Copia también el instalador de PostgreSQL.
+3. Haz la Parte 1 y luego doble clic a **Instalar**. Para actualizar, repite con un paquete nuevo.
