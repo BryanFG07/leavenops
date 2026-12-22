@@ -160,7 +160,7 @@ public class ExpenseCategoryConfiguration : IEntityTypeConfiguration<ExpenseCate
         builder.Property(c => c.Type).HasMaxLength(20);
         builder.Ignore(c => c.IsWages);
 
-        // Initial categories approved by the owner (docs/e4-gastos.md, P3). Editable afterwards.
+        // Initial categories approved by the owner (docs/e4-expenses.md, P3). Editable afterwards.
         builder.HasData(
             Seed("019ac8a0-0000-7000-8000-000000000001", "Renta", "renta", ExpenseCategoryType.Operating, 1),
             Seed("019ac8a0-0000-7000-8000-000000000002", "Luz", "luz", ExpenseCategoryType.Operating, 2),

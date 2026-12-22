@@ -4,7 +4,7 @@ Bakery management system, built for a real bakery in operation.
 Purchases, inventory, recipes and production, sales, cash register, expenses and reports.
 
 Code, database and developer docs are in English; the user interface is in Spanish (es-MX).
-Design decisions live in [`docs/propuesta-diseno.md`](docs/propuesta-diseno.md).
+Start with [`docs/architecture.md`](docs/architecture.md); the full design is in [`docs/design-proposal.md`](docs/design-proposal.md).
 
 ## Stack
 
@@ -34,7 +34,7 @@ docker-compose.yml
 
 Clone the repository and run `ops/local/Instalar.cmd`; the computer only needs Git and Docker Desktop.
 `ops/local/empaquetar.ps1` builds an offline package with prebuilt images instead.
-Step-by-step guide (Spanish): [docs/instalacion-local.md](docs/instalacion-local.md).
+Step-by-step guide: [docs/local-installation.md](docs/local-installation.md) ([Spanish](docs/es/instalacion-local.md)).
 
 ## Run everything with Docker
 

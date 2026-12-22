@@ -1,4 +1,4 @@
-# For a future internet server; the local installation uses ops/local instead (docs/instalacion-local.md).
+# For a future internet server; the local installation uses ops/local instead (docs/local-installation.md).
 # Production stack: Caddy (HTTPS) in front of the web and the API; PostgreSQL is never published.
 # Usage on the server:  docker compose -f docker-compose.prod.yml up -d --build
 # Settings come from the .env file next to this one (see .env.production.example).

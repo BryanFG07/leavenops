@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeavenOps.Api.Modules.Expenses;
 
-// Expenses are admin-only (P1). Section 5 of docs/e4-gastos.md.
+// Expenses are admin-only (P1). Section 5 of docs/e4-expenses.md.
 [ApiController]
 [Route("api/expenses")]
 [Authorize(Policy = AuthPolicies.AdminOnly)]
