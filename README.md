@@ -1,5 +1,7 @@
 # LeavenOps
 
+[![CI](https://github.com/BryanFG07/leavenops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BryanFG07/leavenops/actions/workflows/ci.yml)
+
 Bakery management system, built for a real bakery in operation.
 Purchases, inventory, recipes and production, sales, cash register, expenses and reports.
 
